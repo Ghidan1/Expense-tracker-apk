@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">متتبع المصاريف</string>
+    <string name="accounts">الحسابات</string>
+    <string name="expenses">المصاريف</string>
+    <string name="installments">الأقساط</string>
+    <string name="budgets">الميزانيات</string>
+    <string name="subscriptions">الاشتراكات</string>
+    <string name="sms_import">استيراد SMS</string>
+    <string name="add">إضافة</string>
+    <string name="delete">حذف</string>
+    <string name="cancel">إلغاء</string>
+    <string name="save">حفظ</string>
+    <string name="search_hint">بحث (تاجر / تصنيف)</string>
+    <string name="empty_installments">لسه مفيش أقساط — ضيف أول قسط من زر +</string>
+    <string name="mark_paid">دفعت قسط الشهر ده</string>
+    <string name="paste_sms">الصق رسائل CIB SMS هنا (رسالة في كل سطر)</string>
+    <string name="import">استيراد</string>
+</resources>
