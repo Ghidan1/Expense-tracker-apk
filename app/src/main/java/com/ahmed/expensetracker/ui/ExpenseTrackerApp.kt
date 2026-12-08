@@ -671,7 +671,7 @@ fun ChartBar(bar: DayBar, isToday: Boolean) {
         label = "bar"
     )
     val h = (heightFrac * 70).coerceAtLeast(if (bar.out > 0) 8f else 2f)
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.Bottom) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
         Box(
             Modifier.size(22.dp, h.dp).clip(RoundedCornerShape(6.dp))
                 .background(if (isToday) Amber else Green)
