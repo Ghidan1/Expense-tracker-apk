@@ -28,6 +28,9 @@ interface ExpenseDao {
     @Query("SELECT * FROM expenses ORDER BY date DESC, id DESC")
     suspend fun allExpenses(): List<Expense>
 
+    @Query("SELECT * FROM expenses ORDER BY date DESC, id DESC")
+    fun allExpensesFlow(): Flow<List<Expense>>
+
     @Query("SELECT * FROM expenses WHERE accountId = :accountId AND date LIKE :monthPrefix || '%' ORDER BY date DESC")
     suspend fun expensesForMonth(accountId: Long, monthPrefix: String): List<Expense>
 

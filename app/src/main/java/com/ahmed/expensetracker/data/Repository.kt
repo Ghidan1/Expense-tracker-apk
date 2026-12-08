@@ -129,6 +129,7 @@ object SmsParser {
 
 class Repository(private val dao: ExpenseDao) {
     fun accounts() = dao.accounts()
+    fun allExpensesFlow() = dao.allExpensesFlow()
     fun expenses(accountId: Long) = dao.expensesForAccount(accountId)
     fun budgets(accountId: Long) = dao.budgetsForAccount(accountId)
     fun subscriptions(accountId: Long) = dao.subscriptionsForAccount(accountId)

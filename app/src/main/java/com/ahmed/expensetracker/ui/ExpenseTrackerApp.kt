@@ -4,9 +4,20 @@ import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Canvas
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,12 +32,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -55,6 +68,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -62,6 +76,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.Font
@@ -70,6 +85,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ahmed.expensetracker.R
@@ -85,8 +101,8 @@ import com.ahmed.expensetracker.data.SubscriptionSuggestion
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
-import java.time.temporal.WeekFields
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 // ---------- Theme ----------
 private val Green = Color(0xFF0A6E4E)
@@ -137,9 +153,117 @@ fun parseDate(s: String): LocalDate = runCatching { LocalDate.parse(s) }.getOrEl
 val expenseCategories = listOf("أكل وشرب", "مواصلات", "فواتير", "تسوق", "ترفيه", "صحة", "تعليم", "شغل", "أخرى")
 val incomeCategories = listOf("مرتب", "تحويل وارد", "سداد كارت", "استرداد", "أخرى")
 
+// ---------- Motion helpers ----------
+
+/**
+ * ضغطة مرنة: الكارت بيصغّر شوية وانت دايس عليه ويرجع — لازم نفس الـ InteractionSource
+ * يتبعت للـ clickable عشان يعرف حالة الضغط.
+ */
+@Composable
+fun rememberPressScale(): Pair<Modifier, MutableInteractionSource> {
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.96f else 1f,
+        animationSpec = tween(140, easing = FastOutSlowInEasing),
+        label = "pressScale"
+    )
+    return Modifier.graphicsLayer { scaleX = scale; scaleY = scale } to source
+}
+
+/** رقم متحرك: بيعدّ من القيمة القديمة للجديدة بدل ما يتغير فجأة. */
+@Composable
+fun AnimatedAmount(
+    value: Double,
+    fontSize: TextUnit,
+    fontWeight: FontWeight = FontWeight.Bold,
+    color: Color = Color.Unspecified,
+    modifier: Modifier = Modifier
+) {
+    val animated by animateFloatAsState(
+        targetValue = value.toFloat(),
+        animationSpec = tween(600, easing = FastOutSlowInEasing),
+        label = "amount"
+    )
+    Text(egp(animated.toDouble()), fontSize = fontSize, fontWeight = fontWeight, color = color, modifier = modifier)
+}
+
+/** شريط تقدّم متحرك بدل القفز الفوري. */
+@Composable
+fun AnimatedProgress(
+    target: Float,
+    modifier: Modifier = Modifier,
+    color: Color = Green
+) {
+    val progress by animateFloatAsState(
+        targetValue = target.coerceIn(0f, 1f),
+        animationSpec = tween(600, easing = FastOutSlowInEasing),
+        label = "progress"
+    )
+    LinearProgressIndicator(
+        progress = { progress },
+        modifier = modifier,
+        color = color,
+        trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+    )
+}
+
+/**
+ * دخول لطيف للعنصر أول مرة يظهر — شفافية + انزلاق خفيف.
+ * الـ seen set بتمنع إعادة الحركة كل مرة العنصر يرجع يظهر من السكرول.
+ */
+@Composable
+fun Modifier.enterOnce(seen: MutableSet<Any>, key: Any): Modifier {
+    val isNew = remember(key) { seen.add(key) }
+    val alpha = remember(key) { Animatable(if (isNew) 0f else 1f) }
+    val offsetY = remember(key) { Animatable(if (isNew) 24f else 0f) }
+    LaunchedEffect(key) {
+        if (isNew) {
+            launch { alpha.animateTo(1f, tween(350, easing = FastOutSlowInEasing)) }
+            launch { offsetY.animateTo(0f, tween(350, easing = FastOutSlowInEasing)) }
+        }
+    }
+    return graphicsLayer { this.alpha = alpha.value; translationY = offsetY.value }
+}
+
 @Composable
 fun SectionTitle(text: String) {
     Text(text, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(top = 20.dp, bottom = 8.dp))
+}
+
+/** عنوان قسم قابل للطي مع سهم بيلف. */
+@Composable
+fun CollapsibleSection(
+    title: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    val rotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = tween(300, easing = FastOutSlowInEasing),
+        label = "chevron"
+    )
+    Row(
+        Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 4.dp)
+            .clickable { onToggle() },
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(title, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        Icon(
+            Icons.Default.KeyboardArrowDown,
+            contentDescription = if (expanded) "طي" else "فتح",
+            modifier = Modifier.graphicsLayer { rotationZ = rotation }
+        )
+    }
+    AnimatedVisibility(
+        visible = expanded,
+        enter = expandVertically(animationSpec = tween(300, easing = FastOutSlowInEasing)) + fadeIn(tween(250)),
+        exit = shrinkVertically(animationSpec = tween(300, easing = FastOutSlowInEasing)) + fadeOut(tween(200))
+    ) {
+        Column { content() }
+    }
 }
 
 @Composable
@@ -212,7 +336,7 @@ fun writeTextToUri(context: Context, uri: Uri, text: String) {
 }
 
 // ---------- Main app ----------
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun ExpenseTrackerApp(vm: ExpenseTrackerViewModel) {
     val context = LocalContext.current
@@ -221,12 +345,22 @@ fun ExpenseTrackerApp(vm: ExpenseTrackerViewModel) {
     LaunchedEffect(Unit) {
         vm.isDarkTheme.value = prefs.getBoolean("dark_theme", false)
     }
+    // مصدر واحد للبيانات — جامع واحد في الأب، والأقسام بتاخدها باراميتر بدل ما كل قسم يجمع لوحده.
     val accounts by vm.accounts.collectAsState()
     val selectedId by vm.selectedAccountId.collectAsState()
     val selected = accounts.firstOrNull { it.id == selectedId } ?: accounts.firstOrNull()
     val tab by vm.homeTab.collectAsState()
     val expenses by vm.expenses.collectAsState()
+    val budgets by vm.budgets.collectAsState()
+    val subscriptions by vm.subscriptions.collectAsState()
+    val installments by vm.installments.collectAsState()
+    val suggestions by vm.suggestions.collectAsState()
+    val totals by vm.accountTotals.collectAsState()
+    val overview by vm.overview.collectAsState()
+    val filtered by vm.filteredMovements.collectAsState()
     val today = LocalDate.now()
+    // عناصر دخلت قبل كده — عشان حركة الدخول متتكررش مع السكرول.
+    val seenKeys = remember { mutableSetOf<Any>() }
 
     var showAdd by remember { mutableStateOf(false) }
     var editingExpense by remember { mutableStateOf<Expense?>(null) }
@@ -263,7 +397,7 @@ fun ExpenseTrackerApp(vm: ExpenseTrackerViewModel) {
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 96.dp)
                 ) {
                     // Header: التاريخ + تبديل الثيم
-                    item {
+                    item(key = "header") {
                         Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Column {
                                 Text("متتبع المصاريف", fontWeight = FontWeight.Bold, fontSize = 22.sp)
@@ -276,15 +410,13 @@ fun ExpenseTrackerApp(vm: ExpenseTrackerViewModel) {
                             }) { Text(if (dark) "☀ فاتح" else "🌙 داكن") }
                         }
                     }
-                    // حسابات
-                    item {
+                    // حسابات — كروت صغيرة، 2 جنب بعض زي نسخة المكتبة
+                    item(key = "accounts") {
                         SectionTitle("الحسابات")
-                        accounts.forEach { acc ->
-                            AccountCard(acc, acc.id == selectedId, vm, onEditBalance = { showBalance = true })
-                        }
+                        AccountsGrid(accounts, selectedId, totals, vm, seenKeys, onEditBalance = { showBalance = true })
                     }
                     // تبويبات
-                    item {
+                    item(key = "tabs") {
                         Row(Modifier.padding(top = 8.dp)) {
                             Chip("المصاريف والحركات", tab == HomeTab.EXPENSES) { vm.homeTab.value = HomeTab.EXPENSES }
                             if (selected?.id == SeedData.CREDIT_CARD_ID) {
@@ -293,29 +425,61 @@ fun ExpenseTrackerApp(vm: ExpenseTrackerViewModel) {
                         }
                     }
                     if (tab == HomeTab.INSTALLMENTS && selected?.id == SeedData.CREDIT_CARD_ID) {
-                        item { InstallmentsSection(vm) }
+                        item(key = "installments") { InstallmentsSection(installments, vm, seenKeys) }
                     } else {
                         selected?.let { acc ->
-                            item { BalanceStrip(acc, expenses, onEditBalance = { showBalance = true }) }
-                            item { OverviewSection(expenses, acc) }
-                            item { BudgetsSection(vm) }
-                            item { SubscriptionsSection(vm) }
-                            item { CompareSection(vm) }
-                            item {
-                                MovementsSection(
+                            val accTotals = totals[acc.id] ?: AccountTotals(0.0, 0.0)
+                            item(key = "balance") { BalanceStrip(acc, accTotals, onEditBalance = { showBalance = true }) }
+                            item(key = "overview") { OverviewSection(overview) }
+                            item(key = "budgets") { BudgetsSection(vm, expenses, budgets) }
+                            item(key = "subscriptions") { SubscriptionsSection(vm, subscriptions, suggestions) }
+                            item(key = "compare") { CompareSection(vm, expenses) }
+                            item(key = "movements-head") {
+                                MovementsHeader(
                                     vm = vm, expenses = expenses,
+                                    totalOut = filtered.totalOut, totalIn = filtered.totalIn,
                                     onSms = { showSms = true },
-                                    onExportImport = { showExportImport = true },
-                                    onEdit = { editingExpense = it },
-                                    onDelete = { deletingExpense = it }
+                                    onExportImport = { showExportImport = true }
                                 )
+                            }
+                            if (filtered.rows.isEmpty()) {
+                                item(key = "movements-empty") {
+                                    AppCard { Text("مفيش حركات مطابقة — جرّب تغيّر البحث أو الفلاتر، أو ضيف أول حركة من زر +.", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)) }
+                                }
+                            } else {
+                                items(
+                                    items = filtered.rows,
+                                    key = { row ->
+                                        when (row) {
+                                            is MovementRow.Header -> "h:${row.date}"
+                                            is MovementRow.Item -> "e:${row.expense.id}"
+                                        }
+                                    },
+                                    contentType = { row -> if (row is MovementRow.Header) "header" else "row" }
+                                ) { row ->
+                                    when (row) {
+                                        is MovementRow.Header -> Text(
+                                            "${dayHeading(row.date)} — صرف ${egp(row.out)} · دخل ${egp(row.inn)}",
+                                            fontWeight = FontWeight.Bold, fontSize = 14.sp,
+                                            modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)
+                                        )
+                                        is MovementRow.Item -> MovementRowCard(
+                                            e = row.expense,
+                                            seenKeys = seenKeys,
+                                            modifier = Modifier.animateItem(),
+                                            onEdit = { editingExpense = it },
+                                            onDelete = { deletingExpense = it }
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
             if (showAdd || editingExpense != null) {
-                AddEditExpenseDialog(vm = vm, existing = editingExpense, accounts = accounts, selectedId = selectedId) {
+                val usedCats = remember(expenses) { expenses.map { it.category }.distinct() }
+                AddEditExpenseDialog(vm = vm, existing = editingExpense, accounts = accounts, selectedId = selectedId, usedCats = usedCats) {
                     showAdd = false; editingExpense = null
                 }
             }
@@ -337,50 +501,86 @@ fun ExpenseTrackerApp(vm: ExpenseTrackerViewModel) {
     }
 }
 
+// ---------- الحسابات: كروت صغيرة 2 جنب بعض ----------
 @Composable
-fun AccountCard(acc: Account, selected: Boolean, vm: ExpenseTrackerViewModel, onEditBalance: () -> Unit) {
-    val expenses by vm.expenses.collectAsState()
-    val isSel = selected
-    val bg = if (isSel) Green else MaterialTheme.colorScheme.surface
-    val fg = if (isSel) Color.White else MaterialTheme.colorScheme.onSurface
-    val sub = if (isSel) Color.White.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+fun AccountsGrid(
+    accounts: List<Account>,
+    selectedId: Long,
+    totals: Map<Long, AccountTotals>,
+    vm: ExpenseTrackerViewModel,
+    seenKeys: MutableSet<Any>,
+    onEditBalance: () -> Unit
+) {
+    accounts.chunked(2).forEach { row ->
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            row.forEach { acc ->
+                CompactAccountCard(
+                    acc = acc,
+                    selected = acc.id == selectedId,
+                    totals = totals[acc.id] ?: AccountTotals(0.0, 0.0),
+                    seenKeys = seenKeys,
+                    onSelect = { vm.selectAccount(acc.id) },
+                    onEditBalance = onEditBalance,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            if (row.size == 1) Spacer(Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+fun CompactAccountCard(
+    acc: Account,
+    selected: Boolean,
+    totals: AccountTotals,
+    seenKeys: MutableSet<Any>,
+    onSelect: () -> Unit,
+    onEditBalance: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val (pressMod, pressSource) = rememberPressScale()
+    val bg = if (selected) Green else MaterialTheme.colorScheme.surface
+    val fg = if (selected) Color.White else MaterialTheme.colorScheme.onSurface
+    val sub = if (selected) Color.White.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
     Card(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable { vm.selectAccount(acc.id) },
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = bg)
+        modifier = modifier
+            .enterOnce(seenKeys, "acc:${acc.id}")
+            .then(pressMod)
+            .clickable(interactionSource = pressSource, indication = null) { onSelect() },
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = bg),
+        border = if (selected) null else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (selected) 2.dp else 0.dp)
     ) {
-        Column(Modifier.padding(16.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Column(Modifier.padding(12.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     when (acc.id) {
-                        SeedData.CIB_ACCOUNT_ID -> "حساب CIB — حساب جاري"
-                        SeedData.CREDIT_CARD_ID -> "كريديت كارد CIB"
-                        else -> "البنك الأهلي المصري — حساب جاري"
-                    }, color = fg, fontWeight = FontWeight.Bold, fontSize = 16.sp
+                        SeedData.CIB_ACCOUNT_ID -> "حساب CIB"
+                        SeedData.CREDIT_CARD_ID -> "كريديت CIB"
+                        else -> "البنك الأهلي"
+                    }, color = fg, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1
                 )
-                if (acc.isCredit) Text("كريديت", color = AmberDark, fontWeight = FontWeight.Bold)
+                if (acc.isCredit) Text("كريديت", color = AmberDark, fontWeight = FontWeight.Bold, fontSize = 11.sp)
             }
-            Text("•••• ${acc.last4}", color = sub)
-            if (acc.linkedCardLast4 != null && acc.id != SeedData.NBE_ACCOUNT_ID) {
-                Text("بطاقة خصم مباشر •••• ${acc.linkedCardLast4}", color = sub)
-            } else if (acc.id == SeedData.NBE_ACCOUNT_ID) {
-                Text("بطاقة خصم مباشر •••• 0495", color = sub)
-            }
-            Spacer(Modifier.height(8.dp))
+            Text("•••• ${acc.last4}", color = sub, fontSize = 12.sp)
+            Spacer(Modifier.height(6.dp))
             if (acc.isCredit) {
-                val spent = expenses.sumOf { if (it.direction == "out") it.amount else 0.0 }
-                Text("اتصرف: ${egp(spent)}", color = fg, fontWeight = FontWeight.Bold)
+                Text("اتصرف", color = sub, fontSize = 11.sp)
+                Text(egp(totals.out), color = fg, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
             } else {
-                val out = expenses.sumOf { if (it.direction == "out") it.amount else 0.0 }
-                val inn = expenses.sumOf { if (it.direction == "in") it.amount else 0.0 }
-                val remaining = acc.openingBalance + inn - out
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("رصيد الحساب: ${egp(acc.openingBalance)}", color = fg)
-                    Text("اتصرف: ${egp(out)}", color = fg)
-                    Text("الباقي: ${egp(remaining)}", color = fg, fontWeight = FontWeight.Bold)
-                }
-                if (isSel) {
-                    TextButton(onClick = onEditBalance) { Text("تعديل", color = if (isSel) Color.White else Green) }
+                val remaining = totals.remaining(acc.openingBalance)
+                Text("الباقي", color = sub, fontSize = 11.sp)
+                Text(egp(remaining), color = fg, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
+                Text("اتصرف ${egp(totals.out)}", color = sub, fontSize = 11.sp, maxLines = 1)
+                if (selected) {
+                    TextButton(onClick = onEditBalance, modifier = Modifier.height(28.dp)) {
+                        Text("تعديل", color = Color.White, fontSize = 12.sp)
+                    }
                 }
             }
         }
@@ -388,20 +588,17 @@ fun AccountCard(acc: Account, selected: Boolean, vm: ExpenseTrackerViewModel, on
 }
 
 @Composable
-fun BalanceStrip(acc: Account, expenses: List<Expense>, onEditBalance: () -> Unit) {
+fun BalanceStrip(acc: Account, totals: AccountTotals, onEditBalance: () -> Unit) {
     AppCard {
         if (acc.isCredit) {
-            val spent = expenses.sumOf { if (it.direction == "out") it.amount else 0.0 }
             Text("اتصرف من الكريديت", fontWeight = FontWeight.Bold)
-            Text(egp(spent), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Amber)
+            AnimatedAmount(totals.out, 26.sp, color = Amber)
         } else {
-            val out = expenses.sumOf { if (it.direction == "out") it.amount else 0.0 }
-            val inn = expenses.sumOf { if (it.direction == "in") it.amount else 0.0 }
-            val remaining = acc.openingBalance + inn - out
+            val remaining = totals.remaining(acc.openingBalance)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Column { Text("رصيد الحساب", fontSize = 13.sp); Text(egp(acc.openingBalance), fontWeight = FontWeight.Bold) }
-                Column { Text("اتصرف", fontSize = 13.sp); Text(egp(out), fontWeight = FontWeight.Bold, color = Red) }
-                Column { Text("الباقي", fontSize = 13.sp); Text(egp(remaining), fontWeight = FontWeight.Bold, color = Green) }
+                Column { Text("اتصرف", fontSize = 13.sp); Text(egp(totals.out), fontWeight = FontWeight.Bold, color = Red) }
+                Column { Text("الباقي", fontSize = 13.sp); AnimatedAmount(remaining, 16.sp, color = Green) }
             }
             Spacer(Modifier.height(8.dp))
             Text("الباقي = رصيد الحساب + الوارد − المصروف", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f), fontSize = 13.sp)
@@ -413,85 +610,74 @@ fun BalanceStrip(acc: Account, expenses: List<Expense>, onEditBalance: () -> Uni
 
 // ---------- Overview ----------
 @Composable
-fun OverviewSection(expenses: List<Expense>, acc: Account) {
+fun OverviewSection(data: OverviewData?) {
     val today = LocalDate.now()
-    val monthPrefix = today.toString().substring(0, 7)
-    val monthEx = expenses.filter { it.date.startsWith(monthPrefix) }
-    val outMonth = monthEx.filter { it.direction == "out" }.sumOf { it.amount }
-    val inMonth = monthEx.filter { it.direction == "in" }.sumOf { it.amount }
-    val count = monthEx.size
-    val avg = if (today.dayOfMonth > 0) outMonth / today.dayOfMonth else 0.0
-    val todayEx = expenses.filter { it.date == today.toString() }
-    val todayOut = todayEx.filter { it.direction == "out" }.sumOf { it.amount }
-    // أسبوع السبت–الجمعة
-    val weekFields = WeekFields.of(java.time.DayOfWeek.SATURDAY, 1)
-    val weekStart = today.with(weekFields.dayOfWeek(), 1)
-    val weekEnd = weekStart.plusDays(6)
-    val weekEx = expenses.filter {
-        val d = parseDate(it.date); !d.isBefore(weekStart) && !d.isAfter(weekEnd)
-    }
-    val weekOut = weekEx.filter { it.direction == "out" }.sumOf { it.amount }
-    val weekIn = weekEx.filter { it.direction == "in" }.sumOf { it.amount }
-
     SectionTitle("نظرة عامة")
+    if (data == null) {
+        AppCard { Text("جارٍ حساب النظرة العامة…", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)) }
+        return
+    }
     AppCard {
         Text("إجمالي مصروف ${arabicMonthName(YearMonth.now())}", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
-        Text(egp(outMonth), fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Green)
-        Text("$count حركة الشهر ده · متوسط يومي ${egp(avg)}")
+        AnimatedAmount(data.monthOut, 30.sp, color = Green)
+        Text("${data.count} حركة الشهر ده · متوسط يومي ${egp(data.avg)}")
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        StatMini("دخل الشهر ده", egp(inMonth), Modifier.weight(1f))
-        StatMini("الصافي", egp(inMonth - outMonth), Modifier.weight(1f))
+        StatMini("دخل الشهر ده", egp(data.monthIn), Modifier.weight(1f))
+        StatMini("الصافي", egp(data.monthIn - data.monthOut), Modifier.weight(1f))
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        StatMini("النهارده", egp(todayOut), Modifier.weight(1f))
-        StatMini("الأسبوع ده", "صرف ${egp(weekOut)}\nدخل ${egp(weekIn)}", Modifier.weight(1f))
+        StatMini("النهارده", egp(data.todayOut), Modifier.weight(1f))
+        StatMini("الأسبوع ده", "صرف ${egp(data.weekOut)}\nدخل ${egp(data.weekIn)}", Modifier.weight(1f))
     }
-    Text("من السبت ${weekStart.dayOfMonth} ${arabicMonths[weekStart.monthValue - 1]} للجمعة ${weekEnd.dayOfMonth} ${arabicMonths[weekEnd.monthValue - 1]}",
+    Text("من السبت ${data.weekStart.dayOfMonth} ${arabicMonths[data.weekStart.monthValue - 1]} للجمعة ${data.weekEnd.dayOfMonth} ${arabicMonths[data.weekEnd.monthValue - 1]}",
         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f), fontSize = 12.sp)
-    // رسم بياني 7 أيام
+    // رسم بياني 7 أيام — أعمدة بتكبر بأنيميشن
     AppCard {
         Text("آخر 7 أيام", fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
-        val days = (6 downTo 0).map { today.minusDays(it.toLong()) }
-        val maxVal = days.maxOfOrNull { d -> expenses.filter { it.date == d.toString() && it.direction == "out" }.sumOf { it.amount } } ?: 0.0
         Row(Modifier.fillMaxWidth().height(110.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.Bottom) {
-            days.forEach { d ->
-                val v = expenses.filter { it.date == d.toString() && it.direction == "out" }.sumOf { it.amount }
-                val h = if (maxVal > 0) (v / maxVal * 70).toFloat().coerceAtLeast(if (v > 0) 8f else 2f) else 2f
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
-                    Box(
-                        Modifier.size(22.dp, h.dp).clip(RoundedCornerShape(6.dp))
-                            .background(if (d == today) Amber else Green)
-                    )
-                    Text(arabicWeekdays[d.dayOfWeek.value % 7].take(3), fontSize = 10.sp)
-                    Text("${d.dayOfMonth}", fontSize = 10.sp, fontWeight = if (d == today) FontWeight.Bold else FontWeight.Normal)
-                }
+            data.weekBars.forEach { bar ->
+                ChartBar(bar, bar.date == today)
             }
         }
     }
     // أكتر حاجة بتصرف عليها
-    val ranked = monthEx.filter { it.direction == "out" }.groupBy { it.category }
-        .mapValues { it.value.sumOf { e -> e.amount } }.entries.sortedByDescending { it.value }
     AppCard {
         Text("أكتر حاجة بتصرف عليها الشهر ده", fontWeight = FontWeight.Bold)
-        if (ranked.isEmpty()) {
+        if (data.ranked.isEmpty()) {
             Text("لسه مفيش مصاريف الشهر ده.", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
         } else {
-            ranked.forEach { (cat, amt) ->
-                val pct = if (outMonth > 0) (amt / outMonth * 100).toInt() else 0
+            data.ranked.forEach { (cat, amt, pct) ->
                 Column(Modifier.padding(vertical = 4.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(cat); Text("${egp(amt)} · $pct%")
                     }
-                    LinearProgressIndicator(
-                        progress = { (amt / outMonth).toFloat().coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
-                        color = Green, trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+                    AnimatedProgress(
+                        target = if (data.monthOut > 0) (amt / data.monthOut).toFloat() else 0f,
+                        modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp))
                     )
                 }
             }
         }
+    }
+}
+
+@Composable
+fun ChartBar(bar: DayBar, isToday: Boolean) {
+    val heightFrac by animateFloatAsState(
+        targetValue = bar.frac,
+        animationSpec = tween(600, easing = FastOutSlowInEasing),
+        label = "bar"
+    )
+    val h = (heightFrac * 70).coerceAtLeast(if (bar.out > 0) 8f else 2f)
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.Bottom) {
+        Box(
+            Modifier.size(22.dp, h.dp).clip(RoundedCornerShape(6.dp))
+                .background(if (isToday) Amber else Green)
+        )
+        Text(arabicWeekdays[bar.date.dayOfWeek.value % 7].take(3), fontSize = 10.sp)
+        Text("${bar.date.dayOfMonth}", fontSize = 10.sp, fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal)
     }
 }
 
@@ -507,56 +693,62 @@ fun StatMini(label: String, value: String, modifier: Modifier = Modifier) {
 // ---------- Budgets ----------
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun BudgetsSection(vm: ExpenseTrackerViewModel) {
-    val budgets by vm.budgets.collectAsState()
-    val expenses by vm.expenses.collectAsState()
+fun BudgetsSection(vm: ExpenseTrackerViewModel, expenses: List<Expense>, budgets: List<Budget>) {
+    var expanded by remember { mutableStateOf(true) }
     var category by remember { mutableStateOf("") }
     var limit by remember { mutableStateOf("") }
     val monthPrefix = LocalDate.now().toString().substring(0, 7)
-    val usedCats = expenses.map { it.category }.distinct()
-    val suggestions = (expenseCategories + usedCats).distinct()
-
-    SectionTitle("ميزانيات الشهر")
-    AppCard {
-        Text("تصنيف جديد أو اختر من الاقتراحات:", fontSize = 13.sp)
-        FlowRow { suggestions.forEach { Chip(it, category == it) { category = it } } }
-        OutlinedTextField(value = category, onValueChange = { category = it }, label = { Text("التصنيف") }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(
-            value = limit, onValueChange = { limit = it.filter { c -> c.isDigit() || c == '.' } },
-            label = { Text("الحد الشهري (ج.م)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(Modifier.height(8.dp))
-        Button(
-            onClick = {
-                val l = limit.toDoubleOrNull()
-                if (category.isNotBlank() && l != null && l > 0) { vm.saveBudget(category.trim(), l); category = ""; limit = "" }
-            },
-            colors = ButtonDefaults.buttonColors(containerColor = Green), modifier = Modifier.fillMaxWidth()
-        ) { Text("حفظ الميزانية") }
+    // الإنفاق لكل تصنيف في الشهر — بيتحسب مرة واحدة بس لما الحركات أو الميزانيات تتغير.
+    val spentByCat = remember(expenses, monthPrefix) {
+        expenses.filter { it.date.startsWith(monthPrefix) && it.direction == "out" }
+            .groupBy { it.category }
+            .mapValues { it.value.sumOf { e -> e.amount } }
     }
-    if (budgets.isEmpty()) {
-        AppCard { Text("لسه محددتش أي ميزانية للشهر ده — ضيف أول ميزانية من فوق.", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)) }
-    } else {
-        budgets.forEach { b ->
-            val spent = expenses.filter { it.category == b.category && it.date.startsWith(monthPrefix) && it.direction == "out" }.sumOf { it.amount }
-            val pct = if (b.monthlyLimit > 0) spent / b.monthlyLimit else 0.0
-            val remaining = b.monthlyLimit - spent
-            AppCard {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(b.category, fontWeight = FontWeight.Bold)
-                    IconButton(onClick = { vm.deleteBudget(b) }) { Icon(Icons.Default.Delete, contentDescription = "حذف") }
-                }
-                Text("${egp(spent)} / ${egp(b.monthlyLimit)}")
-                LinearProgressIndicator(
-                    progress = { pct.toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
-                    color = if (pct >= 1) Red else if (pct >= 0.8) Amber else Green,
-                    trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
-                )
-                when {
-                    pct >= 1 -> Text("عدّيت الميزانية بـ ${egp(-remaining)}", color = Red, fontWeight = FontWeight.Bold)
-                    pct >= 0.8 -> Text("قربت تخلّصها — فاضل ${egp(remaining)}", color = Amber, fontWeight = FontWeight.Bold)
-                    else -> Text("فاضل ${egp(remaining)}", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
+    val usedCats = remember(expenses) { expenses.map { it.category }.distinct() }
+    val suggestions = remember(usedCats) { (expenseCategories + usedCats).distinct() }
+
+    CollapsibleSection("ميزانيات الشهر", expanded, { expanded = !expanded }) {
+        AppCard {
+            Text("تصنيف جديد أو اختر من الاقتراحات:", fontSize = 13.sp)
+            FlowRow { suggestions.forEach { Chip(it, category == it) { category = it } } }
+            OutlinedTextField(value = category, onValueChange = { category = it }, label = { Text("التصنيف") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(
+                value = limit, onValueChange = { limit = it.filter { c -> c.isDigit() || c == '.' } },
+                label = { Text("الحد الشهري (ج.م)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(8.dp))
+            Button(
+                onClick = {
+                    val l = limit.toDoubleOrNull()
+                    if (category.isNotBlank() && l != null && l > 0) { vm.saveBudget(category.trim(), l); category = ""; limit = "" }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = Green), modifier = Modifier.fillMaxWidth()
+            ) { Text("حفظ الميزانية") }
+        }
+        if (budgets.isEmpty()) {
+            AppCard { Text("لسه محددتش أي ميزانية للشهر ده — ضيف أول ميزانية من فوق.", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)) }
+        } else {
+            budgets.forEach { b ->
+                val spent = spentByCat[b.category] ?: 0.0
+                val pct = if (b.monthlyLimit > 0) spent / b.monthlyLimit else 0.0
+                val remaining = b.monthlyLimit - spent
+                AppCard {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(b.category, fontWeight = FontWeight.Bold)
+                        IconButton(onClick = { vm.deleteBudget(b) }) { Icon(Icons.Default.Delete, contentDescription = "حذف") }
+                    }
+                    Text("${egp(spent)} / ${egp(b.monthlyLimit)}")
+                    AnimatedProgress(
+                        target = pct.toFloat(),
+                        modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
+                        color = if (pct >= 1) Red else if (pct >= 0.8) Amber else Green
+                    )
+                    when {
+                        pct >= 1 -> Text("عدّيت الميزانية بـ ${egp(-remaining)}", color = Red, fontWeight = FontWeight.Bold)
+                        pct >= 0.8 -> Text("قربت تخلّصها — فاضل ${egp(remaining)}", color = Amber, fontWeight = FontWeight.Bold)
+                        else -> Text("فاضل ${egp(remaining)}", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
+                    }
                 }
             }
         }
@@ -565,55 +757,55 @@ fun BudgetsSection(vm: ExpenseTrackerViewModel) {
 
 // ---------- Subscriptions ----------
 @Composable
-fun SubscriptionsSection(vm: ExpenseTrackerViewModel) {
-    val subs by vm.subscriptions.collectAsState()
-    val suggestions by vm.suggestions.collectAsState()
+fun SubscriptionsSection(vm: ExpenseTrackerViewModel, subs: List<Subscription>, suggestions: List<SubscriptionSuggestion>) {
+    var expanded by remember { mutableStateOf(true) }
     var editing by remember { mutableStateOf<Subscription?>(null) }
     var showForm by remember { mutableStateOf(false) }
     var prefill by remember { mutableStateOf<SubscriptionSuggestion?>(null) }
     val today = LocalDate.now()
 
-    SectionTitle("الاشتراكات المتكررة")
-    Button(onClick = { prefill = null; editing = null; showForm = true }, colors = ButtonDefaults.buttonColors(containerColor = Green)) {
-        Text("+ اشتراك")
-    }
-    if (subs.isEmpty()) {
-        AppCard { Text("لسه مفيش اشتراكات متتبَّعة — ضيف أول اشتراك من زر +.", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)) }
-    } else {
-        subs.forEach { s ->
-            val next = parseDate(s.nextRenewalDate)
-            val days = ChronoUnit.DAYS.between(today, next)
-            val badge = when {
-                days < 0 -> "عدّى ميعاد التجديد"
-                days == 0L -> "بيجدد النهاردة"
-                days == 1L -> "بيجدد بكره"
-                else -> "فاضل $days يوم"
-            }
-            val badgeColor = if (days <= 7) Amber else Green
-            AppCard {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Column(Modifier.weight(1f)) {
-                        Text(s.name, fontWeight = FontWeight.Bold)
-                        Text("${egp(s.amount)} · ${if (s.cycle == "monthly") "شهري" else "سنوي"}")
-                        Text("التجديد الجاي: ${arabicDate(next)}")
-                        Text(badge, color = badgeColor, fontWeight = FontWeight.Bold)
-                    }
-                    Column {
-                        IconButton(onClick = { editing = s; showForm = true }) { Icon(Icons.Default.Edit, contentDescription = "تعديل") }
-                        IconButton(onClick = { vm.deleteSubscription(s) }) { Icon(Icons.Default.Delete, contentDescription = "حذف") }
+    CollapsibleSection("الاشتراكات المتكررة", expanded, { expanded = !expanded }) {
+        Button(onClick = { prefill = null; editing = null; showForm = true }, colors = ButtonDefaults.buttonColors(containerColor = Green)) {
+            Text("+ اشتراك")
+        }
+        if (subs.isEmpty()) {
+            AppCard { Text("لسه مفيش اشتراكات متتبَّعة — ضيف أول اشتراك من زر +.", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)) }
+        } else {
+            subs.forEach { s ->
+                val next = parseDate(s.nextRenewalDate)
+                val days = ChronoUnit.DAYS.between(today, next)
+                val badge = when {
+                    days < 0 -> "عدّى ميعاد التجديد"
+                    days == 0L -> "بيجدد النهاردة"
+                    days == 1L -> "بيجدد بكره"
+                    else -> "فاضل $days يوم"
+                }
+                val badgeColor = if (days <= 7) Amber else Green
+                AppCard {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column(Modifier.weight(1f)) {
+                            Text(s.name, fontWeight = FontWeight.Bold)
+                            Text("${egp(s.amount)} · ${if (s.cycle == "monthly") "شهري" else "سنوي"}")
+                            Text("التجديد الجاي: ${arabicDate(next)}")
+                            Text(badge, color = badgeColor, fontWeight = FontWeight.Bold)
+                        }
+                        Column {
+                            IconButton(onClick = { editing = s; showForm = true }) { Icon(Icons.Default.Edit, contentDescription = "تعديل") }
+                            IconButton(onClick = { vm.deleteSubscription(s) }) { Icon(Icons.Default.Delete, contentDescription = "حذف") }
+                        }
                     }
                 }
             }
         }
-    }
-    if (suggestions.isNotEmpty()) {
-        AppCard {
-            Text("لقينا خصومات متكررة شبه اشتراكات", fontWeight = FontWeight.Bold)
-            Text("نفس التاجر ونفس المبلغ اتكرروا في شهرين مختلفين أو أكتر:", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
-            suggestions.forEach { sug ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("${sug.name} — ${egp(sug.amount)}\n${sug.months.size} شهور: ${sug.months.joinToString("، ")}", modifier = Modifier.weight(1f))
-                    Button(onClick = { prefill = sug; editing = null; showForm = true }, colors = ButtonDefaults.buttonColors(containerColor = Green)) { Text("تتبّع") }
+        if (suggestions.isNotEmpty()) {
+            AppCard {
+                Text("لقينا خصومات متكررة شبه اشتراكات", fontWeight = FontWeight.Bold)
+                Text("نفس التاجر ونفس المبلغ اتكرروا في شهرين مختلفين أو أكتر:", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
+                suggestions.forEach { sug ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("${sug.name} — ${egp(sug.amount)}\n${sug.months.size} شهور: ${sug.months.joinToString("، ")}", modifier = Modifier.weight(1f))
+                        Button(onClick = { prefill = sug; editing = null; showForm = true }, colors = ButtonDefaults.buttonColors(containerColor = Green)) { Text("تتبّع") }
+                    }
                 }
             }
         }
@@ -660,72 +852,73 @@ fun SubscriptionDialog(vm: ExpenseTrackerViewModel, existing: Subscription?, pre
 
 // ---------- Compare ----------
 @Composable
-fun CompareSection(vm: ExpenseTrackerViewModel) {
+fun CompareSection(vm: ExpenseTrackerViewModel, expenses: List<Expense>) {
+    var expanded by remember { mutableStateOf(true) }
     var monthA by remember { mutableStateOf(YearMonth.now().minusMonths(1)) }
     var monthB by remember { mutableStateOf(YearMonth.now()) }
     var result by remember { mutableStateOf<Triple<MonthSummary, MonthSummary, Map<String, Pair<Double, Double>>>?>(null) }
-    val expenses by vm.expenses.collectAsState()
 
-    SectionTitle("مقارنة شهر بشهر")
-    AppCard {
-        MonthStepper("الشهر الأول", monthA) { monthA = it }
-        MonthStepper("الشهر التاني", monthB) { monthB = it }
-        Spacer(Modifier.height(8.dp))
-        Button(
-            onClick = {
-                // نحسب من الحركات المحمّلة للحساب الحالي
-                fun summary(ym: YearMonth): MonthSummary {
-                    val list = expenses.filter { it.date.startsWith(ym.toString()) }
-                    val out = list.filter { it.direction == "out" }.sumOf { it.amount }
-                    val inn = list.filter { it.direction == "in" }.sumOf { it.amount }
-                    return MonthSummary(out, inn, inn - out, list.size, null, 0.0)
-                }
-                val cats = expenses.filter { it.date.startsWith(monthA.toString()) || it.date.startsWith(monthB.toString()) }
-                    .filter { it.direction == "out" }.map { it.category }.distinct()
-                val table = cats.associateWith { c ->
-                    val a = expenses.filter { it.date.startsWith(monthA.toString()) && it.category == c && it.direction == "out" }.sumOf { it.amount }
-                    val b = expenses.filter { it.date.startsWith(monthB.toString()) && it.category == c && it.direction == "out" }.sumOf { it.amount }
-                    a to b
-                }
-                result = Triple(summary(monthA), summary(monthB), table)
-            },
-            colors = ButtonDefaults.buttonColors(containerColor = Green), modifier = Modifier.fillMaxWidth()
-        ) { Text("قارن") }
-        result?.let { (a, b, table) ->
-            Spacer(Modifier.height(12.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Column(Modifier.weight(1f)) {
-                    Text(arabicMonthName(monthA), fontWeight = FontWeight.Bold)
-                    Text("صرف: ${egp(a.totalOut)}"); Text("دخل: ${egp(a.totalIn)}"); Text("حركات: ${a.count}")
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(arabicMonthName(monthB), fontWeight = FontWeight.Bold)
-                    Text("صرف: ${egp(b.totalOut)}"); Text("دخل: ${egp(b.totalIn)}"); Text("حركات: ${b.count}")
-                }
-            }
-            val diff = b.totalOut - a.totalOut
+    CollapsibleSection("مقارنة شهر بشهر", expanded, { expanded = !expanded }) {
+        AppCard {
+            MonthStepper("الشهر الأول", monthA) { monthA = it }
+            MonthStepper("الشهر التاني", monthB) { monthB = it }
             Spacer(Modifier.height(8.dp))
-            val verdictBg = if (diff <= 0) Green else Red
-            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(verdictBg.copy(alpha = 0.15f)).padding(12.dp)) {
-                Text(
-                    if (diff <= 0) "صرفت أقل بـ ${egp(-diff)} في ${arabicMonthName(monthB)} عن ${arabicMonthName(monthA)} ✓"
-                    else "صرفت أكتر بـ ${egp(diff)} في ${arabicMonthName(monthB)} عن ${arabicMonthName(monthA)}",
-                    color = verdictBg, fontWeight = FontWeight.Bold
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-            Text("التصنيف | ${arabicMonthName(monthA)} | ${arabicMonthName(monthB)} | الفرق", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-            table.entries.sortedByDescending { it.value.second + it.value.first }.forEach { (cat, ab) ->
-                val d = ab.second - ab.first
-                Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(cat, modifier = Modifier.weight(1f))
-                    Text(egp(ab.first), modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
-                    Text(egp(ab.second), modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+            Button(
+                onClick = {
+                    // نحسب من الحركات المحمّلة للحساب الحالي — مرة واحدة عند الضغط على "قارن".
+                    fun summary(ym: YearMonth): MonthSummary {
+                        val list = expenses.filter { it.date.startsWith(ym.toString()) }
+                        val out = list.filter { it.direction == "out" }.sumOf { it.amount }
+                        val inn = list.filter { it.direction == "in" }.sumOf { it.amount }
+                        return MonthSummary(out, inn, inn - out, list.size, null, 0.0)
+                    }
+                    val cats = expenses.filter { it.date.startsWith(monthA.toString()) || it.date.startsWith(monthB.toString()) }
+                        .filter { it.direction == "out" }.map { it.category }.distinct()
+                    val table = cats.associateWith { c ->
+                        val a = expenses.filter { it.date.startsWith(monthA.toString()) && it.category == c && it.direction == "out" }.sumOf { it.amount }
+                        val b = expenses.filter { it.date.startsWith(monthB.toString()) && it.category == c && it.direction == "out" }.sumOf { it.amount }
+                        a to b
+                    }
+                    result = Triple(summary(monthA), summary(monthB), table)
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = Green), modifier = Modifier.fillMaxWidth()
+            ) { Text("قارن") }
+            result?.let { (a, b, table) ->
+                Spacer(Modifier.height(12.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text(arabicMonthName(monthA), fontWeight = FontWeight.Bold)
+                        Text("صرف: ${egp(a.totalOut)}"); Text("دخل: ${egp(a.totalIn)}"); Text("حركات: ${a.count}")
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(arabicMonthName(monthB), fontWeight = FontWeight.Bold)
+                        Text("صرف: ${egp(b.totalOut)}"); Text("دخل: ${egp(b.totalIn)}"); Text("حركات: ${b.count}")
+                    }
+                }
+                val diff = b.totalOut - a.totalOut
+                Spacer(Modifier.height(8.dp))
+                val verdictBg = if (diff <= 0) Green else Red
+                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(verdictBg.copy(alpha = 0.15f)).padding(12.dp)) {
                     Text(
-                        (if (d > 0) "+" else "") + egp(d),
-                        color = if (d > 0) Red else if (d < 0) Green else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-                        modifier = Modifier.weight(1f), textAlign = TextAlign.Center
+                        if (diff <= 0) "صرفت أقل بـ ${egp(-diff)} في ${arabicMonthName(monthB)} عن ${arabicMonthName(monthA)} ✓"
+                        else "صرفت أكتر بـ ${egp(diff)} في ${arabicMonthName(monthB)} عن ${arabicMonthName(monthA)}",
+                        color = verdictBg, fontWeight = FontWeight.Bold
                     )
+                }
+                Spacer(Modifier.height(8.dp))
+                Text("التصنيف | ${arabicMonthName(monthA)} | ${arabicMonthName(monthB)} | الفرق", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                table.entries.sortedByDescending { it.value.second + it.value.first }.forEach { (cat, ab) ->
+                    val d = ab.second - ab.first
+                    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(cat, modifier = Modifier.weight(1f))
+                        Text(egp(ab.first), modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+                        Text(egp(ab.second), modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+                        Text(
+                            (if (d > 0) "+" else "") + egp(d),
+                            color = if (d > 0) Red else if (d < 0) Green else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                            modifier = Modifier.weight(1f), textAlign = TextAlign.Center
+                        )
+                    }
                 }
             }
         }
@@ -747,101 +940,89 @@ fun MonthStepper(label: String, value: YearMonth, onChange: (YearMonth) -> Unit)
 // ---------- Movements ----------
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun MovementsSection(
-    vm: ExpenseTrackerViewModel, expenses: List<Expense>,
-    onSms: () -> Unit, onExportImport: () -> Unit,
-    onEdit: (Expense) -> Unit, onDelete: (Expense) -> Unit
+fun MovementsHeader(
+    vm: ExpenseTrackerViewModel,
+    expenses: List<Expense>,
+    totalOut: Double,
+    totalIn: Double,
+    onSms: () -> Unit,
+    onExportImport: () -> Unit
 ) {
-    var query by remember { mutableStateOf("") }
-    var dirFilter by remember { mutableStateOf("all") } // all / out / in
-    var period by remember { mutableStateOf("all") } // all / today / week / month / custom
-    var catFilter by remember { mutableStateOf("كل التصنيفات") }
-    var fromDate by remember { mutableStateOf(LocalDate.now().minusDays(30)) }
-    var toDate by remember { mutableStateOf(LocalDate.now()) }
-    val today = LocalDate.now()
-    val weekFields = WeekFields.of(java.time.DayOfWeek.SATURDAY, 1)
-    val weekStart = today.with(weekFields.dayOfWeek(), 1)
-
-    val cats = listOf("كل التصنيفات") + expenses.map { it.category }.distinct()
-    val filtered = expenses.filter { e ->
-        (query.isBlank() || e.note.contains(query, ignoreCase = true) || e.category.contains(query, ignoreCase = true)) &&
-        (dirFilter == "all" || e.direction == dirFilter) &&
-        (catFilter == "كل التصنيفات" || e.category == catFilter) &&
-        when (period) {
-            "today" -> e.date == today.toString()
-            "week" -> { val d = parseDate(e.date); !d.isBefore(weekStart) && !d.isAfter(weekStart.plusDays(6)) }
-            "month" -> e.date.startsWith(today.toString().substring(0, 7))
-            "custom" -> { val d = parseDate(e.date); !d.isBefore(fromDate) && !d.isAfter(toDate) }
-            else -> true
-        }
-    }
-    val totalOut = filtered.filter { it.direction == "out" }.sumOf { it.amount }
-    val totalIn = filtered.filter { it.direction == "in" }.sumOf { it.amount }
-    val grouped = filtered.groupBy { it.date }.entries.sortedByDescending { it.key }
+    val query by vm.searchQuery.collectAsState()
+    val dirFilter by vm.dirFilter.collectAsState()
+    val period by vm.periodFilter.collectAsState()
+    val catFilter by vm.catFilter.collectAsState()
+    val fromDate by vm.fromDate.collectAsState()
+    val toDate by vm.toDate.collectAsState()
+    val cats = remember(expenses) { listOf("كل التصنيفات") + expenses.map { it.category }.distinct() }
 
     SectionTitle("الحركات")
     AppCard {
         OutlinedTextField(
-            value = query, onValueChange = { query = it },
+            value = query, onValueChange = { vm.searchQuery.value = it },
             label = { Text("البحث في الحركات") },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(Modifier.height(8.dp))
         FlowRow {
-            Chip("الكل", dirFilter == "all") { dirFilter = "all" }
-            Chip("مصروفات بس", dirFilter == "out") { dirFilter = "out" }
-            Chip("دخل بس", dirFilter == "in") { dirFilter = "in" }
+            Chip("الكل", dirFilter == "all") { vm.dirFilter.value = "all" }
+            Chip("مصروفات بس", dirFilter == "out") { vm.dirFilter.value = "out" }
+            Chip("دخل بس", dirFilter == "in") { vm.dirFilter.value = "in" }
         }
         FlowRow {
-            Chip("الكل", period == "all") { period = "all" }
-            Chip("النهارده", period == "today") { period = "today" }
-            Chip("الأسبوع ده", period == "week") { period = "week" }
-            Chip("الشهر ده", period == "month") { period = "month" }
-            Chip("فترة مخصصة", period == "custom") { period = "custom" }
+            Chip("الكل", period == "all") { vm.periodFilter.value = "all" }
+            Chip("النهارده", period == "today") { vm.periodFilter.value = "today" }
+            Chip("الأسبوع ده", period == "week") { vm.periodFilter.value = "week" }
+            Chip("الشهر ده", period == "month") { vm.periodFilter.value = "month" }
+            Chip("فترة مخصصة", period == "custom") { vm.periodFilter.value = "custom" }
         }
         if (period == "custom") {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.weight(1f)) { DateField("من", fromDate) { fromDate = it } }
-                Box(Modifier.weight(1f)) { DateField("إلى", toDate) { toDate = it } }
+                Box(Modifier.weight(1f)) { DateField("من", fromDate) { vm.fromDate.value = it } }
+                Box(Modifier.weight(1f)) { DateField("إلى", toDate) { vm.toDate.value = it } }
             }
         }
-        FlowRow { cats.forEach { Chip(it, catFilter == it) { catFilter = it } } }
+        FlowRow { cats.forEach { Chip(it, catFilter == it) { vm.catFilter.value = it } } }
     }
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
         Button(onClick = onSms, colors = ButtonDefaults.buttonColors(containerColor = Green)) { Text("لصق رسايل SMS") }
         OutlinedButton(onClick = onExportImport) { Text("تصدير / استيراد") }
     }
     Text("صرف: ${egp(totalOut)} · دخل: ${egp(totalIn)}", fontWeight = FontWeight.Bold)
-    if (grouped.isEmpty()) {
-        AppCard { Text("مفيش حركات مطابقة — جرّب تغيّر البحث أو الفلاتر، أو ضيف أول حركة من زر +.", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)) }
-    }
-    grouped.forEach { (dateStr, dayList) ->
-        val d = parseDate(dateStr)
-        val dOut = dayList.filter { it.direction == "out" }.sumOf { it.amount }
-        val dIn = dayList.filter { it.direction == "in" }.sumOf { it.amount }
-        Text(
-            "${dayHeading(d)} — صرف ${egp(dOut)} · دخل ${egp(dIn)}",
-            fontWeight = FontWeight.Bold, fontSize = 14.sp,
-            modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)
-        )
-        dayList.forEach { e ->
-            AppCard {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(e.note.ifBlank { e.category }, fontWeight = FontWeight.Bold)
-                        Text("${e.category}${if (e.time.isNotBlank()) " · ${e.time}" else ""}${if (e.reference.isNotBlank()) " · مرجع ${e.reference}" else ""}",
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f), fontSize = 13.sp)
-                    }
-                    Text(
-                        (if (e.direction == "out") "− " else "+ ") + egp(e.amount),
-                        color = if (e.direction == "out") Red else Green, fontWeight = FontWeight.Bold
-                    )
-                    Column {
-                        IconButton(onClick = { onEdit(e) }) { Icon(Icons.Default.Edit, contentDescription = "تعديل") }
-                        IconButton(onClick = { onDelete(e) }) { Icon(Icons.Default.Delete, contentDescription = "حذف") }
-                    }
-                }
+}
+
+@Composable
+fun MovementRowCard(
+    e: Expense,
+    seenKeys: MutableSet<Any>,
+    modifier: Modifier = Modifier,
+    onEdit: (Expense) -> Unit,
+    onDelete: (Expense) -> Unit
+) {
+    val (pressMod, pressSource) = rememberPressScale()
+    Card(
+        modifier = modifier.fillMaxWidth().padding(vertical = 4.dp)
+            .enterOnce(seenKeys, "row:${e.id}")
+            .then(pressMod)
+            .clickable(interactionSource = pressSource, indication = null) { onEdit(e) },
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Row(Modifier.padding(16.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(e.note.ifBlank { e.category }, fontWeight = FontWeight.Bold)
+                Text("${e.category}${if (e.time.isNotBlank()) " · ${e.time}" else ""}${if (e.reference.isNotBlank()) " · مرجع ${e.reference}" else ""}",
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f), fontSize = 13.sp)
+            }
+            Text(
+                (if (e.direction == "out") "− " else "+ ") + egp(e.amount),
+                color = if (e.direction == "out") Red else Green, fontWeight = FontWeight.Bold
+            )
+            Column {
+                IconButton(onClick = { onEdit(e) }) { Icon(Icons.Default.Edit, contentDescription = "تعديل") }
+                IconButton(onClick = { onDelete(e) }) { Icon(Icons.Default.Delete, contentDescription = "حذف") }
             }
         }
     }
@@ -849,20 +1030,29 @@ fun MovementsSection(
 
 // ---------- Installments ----------
 @Composable
-fun InstallmentsSection(vm: ExpenseTrackerViewModel) {
-    val list by vm.installments.collectAsState()
+fun InstallmentsSection(list: List<Installment>, vm: ExpenseTrackerViewModel, seenKeys: MutableSet<Any>) {
     val creditList = list.filter { it.accountId == SeedData.CREDIT_CARD_ID }
     var showForm by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Installment?>(null) }
     var deleting by remember { mutableStateOf<Installment?>(null) }
 
-    val totalMonthly = creditList.filter { !it.isDone }.sumOf { it.monthlyAmount }
-    val totalRemaining = creditList.sumOf { it.remainingAmount }
-    val totalPaid = creditList.sumOf { it.paidAmount }
-    val totalAll = creditList.sumOf { it.totalAmount }
-    val active = creditList.count { !it.isDone }
-    val done = creditList.count { it.isDone }
-    val pct = if (totalAll > 0) totalPaid / totalAll else 0.0
+    val totals = remember(creditList) {
+        val monthly = creditList.filter { !it.isDone }.sumOf { it.monthlyAmount }
+        val remaining = creditList.sumOf { it.remainingAmount }
+        val paid = creditList.sumOf { it.paidAmount }
+        val all = creditList.sumOf { it.totalAmount }
+        val active = creditList.count { !it.isDone }
+        val done = creditList.count { it.isDone }
+        val pct = if (all > 0) paid / all else 0.0
+        arrayOf(monthly, remaining, paid, all, active.toDouble(), done.toDouble(), pct)
+    }
+    val totalMonthly = totals[0]
+    val totalRemaining = totals[1]
+    val totalPaid = totals[2]
+    val totalAll = totals[3]
+    val active = totals[4].toInt()
+    val done = totals[5].toInt()
+    val pct = totals[6]
 
     SectionTitle("الأقساط — كريديت •••• 7900")
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -873,10 +1063,9 @@ fun InstallmentsSection(vm: ExpenseTrackerViewModel) {
         StatMini("اللي اتدفع لحد دلوقتي", "${egp(totalPaid)}\nمن ${egp(totalAll)}", Modifier.weight(1f))
         StatMini("نسبة السداد الكلية", "${(pct * 100).toInt()}%", Modifier.weight(1f))
     }
-    LinearProgressIndicator(
-        progress = { pct.toFloat().coerceIn(0f, 1f) },
-        modifier = Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp)),
-        color = Green, trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+    AnimatedProgress(
+        target = pct.toFloat(),
+        modifier = Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp))
     )
     Text("$active قسط شغال / $done خلص", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
     Spacer(Modifier.height(8.dp))
@@ -885,28 +1074,42 @@ fun InstallmentsSection(vm: ExpenseTrackerViewModel) {
         AppCard { Text("لسه مفيش أقساط — ضيف أول قسط من زر +.", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)) }
     }
     creditList.forEach { inst ->
-        AppCard {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(inst.itemName, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                Text(if (inst.isDone) "خلص ✓" else "شغال", color = if (inst.isDone) Green else Amber, fontWeight = FontWeight.Bold)
-            }
-            if (inst.note.isNotBlank()) Text(inst.note, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
-            Text("القسط الشهري: ${egp(inst.monthlyAmount)} · الإجمالي: ${egp(inst.totalAmount)}")
-            Text("أول قسط: ${arabicDate(parseDate(inst.firstInstallmentDate))}")
-            Text("اتدفع ${inst.monthsPaid} من ${inst.totalMonths} شهر (${egp(inst.paidAmount)}) · فاضل ${inst.remainingMonths} شهر (${egp(inst.remainingAmount)})")
-            Text("القسط الجاي: ${arabicDate(parseDate(vm.nextInstallmentDate(inst)))}")
-            LinearProgressIndicator(
-                progress = { inst.progress }, modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
-                color = if (inst.isDone) Green else Amber, trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
-            )
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (!inst.isDone) {
-                    Button(onClick = { vm.markInstallmentPaid(inst) }, colors = ButtonDefaults.buttonColors(containerColor = Green)) { Text("دفعت قسط الشهر ده") }
+        key(inst.id) {
+        val (pressMod, pressSource) = rememberPressScale()
+        Card(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                .enterOnce(seenKeys, "inst:${inst.id}")
+                .then(pressMod)
+                .clickable(interactionSource = pressSource, indication = null) { editing = inst; showForm = true },
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        ) {
+            Column(Modifier.padding(16.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(inst.itemName, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text(if (inst.isDone) "خلص ✓" else "شغال", color = if (inst.isDone) Green else Amber, fontWeight = FontWeight.Bold)
                 }
-                OutlinedButton(onClick = { editing = inst; showForm = true }) { Text("تعديل") }
-                TextButton(onClick = { deleting = inst }) { Text("حذف", color = Red) }
+                if (inst.note.isNotBlank()) Text(inst.note, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
+                Text("القسط الشهري: ${egp(inst.monthlyAmount)} · الإجمالي: ${egp(inst.totalAmount)}")
+                Text("أول قسط: ${arabicDate(parseDate(inst.firstInstallmentDate))}")
+                Text("اتدفع ${inst.monthsPaid} من ${inst.totalMonths} شهر (${egp(inst.paidAmount)}) · فاضل ${inst.remainingMonths} شهر (${egp(inst.remainingAmount)})")
+                Text("القسط الجاي: ${arabicDate(parseDate(vm.nextInstallmentDate(inst)))}")
+                AnimatedProgress(
+                    target = inst.progress,
+                    modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
+                    color = if (inst.isDone) Green else Amber
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (!inst.isDone) {
+                        Button(onClick = { vm.markInstallmentPaid(inst) }, colors = ButtonDefaults.buttonColors(containerColor = Green)) { Text("دفعت قسط الشهر ده") }
+                    }
+                    OutlinedButton(onClick = { editing = inst; showForm = true }) { Text("تعديل") }
+                    TextButton(onClick = { deleting = inst }) { Text("حذف", color = Red) }
+                }
             }
+        }
         }
     }
     if (showForm) InstallmentDialog(vm = vm, existing = editing) { showForm = false; editing = null }
@@ -963,7 +1166,7 @@ fun InstallmentDialog(vm: ExpenseTrackerViewModel, existing: Installment?, onClo
 // ---------- Add / edit movement ----------
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AddEditExpenseDialog(vm: ExpenseTrackerViewModel, existing: Expense?, accounts: List<Account>, selectedId: Long, onClose: () -> Unit) {
+fun AddEditExpenseDialog(vm: ExpenseTrackerViewModel, existing: Expense?, accounts: List<Account>, selectedId: Long, usedCats: List<String>, onClose: () -> Unit) {
     var accountId by remember { mutableStateOf(existing?.accountId ?: selectedId) }
     var direction by remember { mutableStateOf(existing?.direction ?: "out") }
     var amount by remember { mutableStateOf(existing?.amount?.toString() ?: "") }
@@ -973,10 +1176,8 @@ fun AddEditExpenseDialog(vm: ExpenseTrackerViewModel, existing: Expense?, accoun
     var note by remember { mutableStateOf(existing?.note ?: "") }
     var date by remember { mutableStateOf(parseDate(existing?.date ?: LocalDate.now().toString())) }
     var error by remember { mutableStateOf<String?>(null) }
-    val expenses by vm.expenses.collectAsState()
-    val usedCats = expenses.map { it.category }.distinct()
     val presets = if (direction == "out") expenseCategories else incomeCategories
-    val chips = (presets + usedCats).distinct()
+    val chips = remember(direction, usedCats) { (presets + usedCats).distinct() }
 
     AlertDialog(
         onDismissRequest = onClose,
@@ -1036,7 +1237,6 @@ fun AddEditExpenseDialog(vm: ExpenseTrackerViewModel, existing: Expense?, accoun
 fun SmsImportDialog(vm: ExpenseTrackerViewModel, onClose: () -> Unit) {
     var text by remember { mutableStateOf("") }
     val results by vm.importResult.collectAsState()
-    val context = LocalContext.current
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text("استيراد رسايل SMS") },
