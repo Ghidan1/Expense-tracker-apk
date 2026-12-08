@@ -15,5 +15,5 @@
     <string name="empty_installments">لسه مفيش أقساط — ضيف أول قسط من زر +</string>
     <string name="mark_paid">دفعت قسط الشهر ده</string>
     <string name="paste_sms">الصق رسائل CIB SMS هنا (رسالة في كل سطر)</string>
-    <string name="import">استيراد</string>
+    <string name="import_label">استيراد</string>
 </resources>
