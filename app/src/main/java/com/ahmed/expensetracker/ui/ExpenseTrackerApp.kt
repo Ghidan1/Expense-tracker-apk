@@ -171,7 +171,7 @@ fun ChipRow(items: List<String>, selected: String, onSelect: (String) -> Unit) {
 }
 
 @Composable
-fun DateField(label: String, date: LocalDate, onPick: (LocalDate) -> Unit, maxToday: Boolean = false) {
+fun DateField(label: String, date: LocalDate, maxToday: Boolean = false, onPick: (LocalDate) -> Unit) {
     var show by remember { mutableStateOf(false) }
     OutlinedButton(onClick = { show = true }, modifier = Modifier.fillMaxWidth()) {
         Text("$label: ${arabicDate(date)}")
@@ -641,7 +641,7 @@ fun SubscriptionDialog(vm: ExpenseTrackerViewModel, existing: Subscription?, pre
                     modifier = Modifier.fillMaxWidth()
                 )
                 Row { Chip("شهري", cycle == "monthly") { cycle = "monthly" }; Chip("سنوي", cycle == "yearly") { cycle = "yearly" } }
-                DateField("التجديد الجاي", next, { next = it })
+                DateField("التجديد الجاي", next) { next = it }
             }
         },
         confirmButton = {
@@ -1008,7 +1008,7 @@ fun AddEditExpenseDialog(vm: ExpenseTrackerViewModel, existing: Expense?, accoun
                 }
                 OutlinedTextField(note, { note = it }, label = { Text("الوصف / التاجر (اختياري)") }, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(8.dp))
-                DateField("التاريخ", date, { date = it }, maxToday = true)
+                DateField("التاريخ", date, maxToday = true) { date = it }
                 error?.let { Text(it, color = Red, fontWeight = FontWeight.Bold) }
             }
         },
