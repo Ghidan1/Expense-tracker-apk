@@ -435,5 +435,3 @@ fun MonthStepper(label: String, value: YearMonth, onChange: (YearMonth) -> Unit)
     }
 }
 
-// ---------- Movements ----------
-@OptIn(ExperimentalLayoutApi::class)

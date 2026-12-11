@@ -298,4 +298,3 @@ fun writeTextToUri(context: Context, uri: Uri, text: String) {
     }
 }
 
-// ---------- Main app ----------

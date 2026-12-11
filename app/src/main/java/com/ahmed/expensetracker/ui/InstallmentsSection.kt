@@ -246,5 +246,3 @@ fun InstallmentDialog(vm: ExpenseTrackerViewModel, existing: Installment?, onClo
     )
 }
 
-// ---------- Add / edit movement ----------
-@OptIn(ExperimentalLayoutApi::class)
