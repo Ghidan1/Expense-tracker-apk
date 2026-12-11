@@ -122,6 +122,7 @@ import android.os.Build
 import androidx.core.content.ContextCompat
 import kotlin.math.roundToLong
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MovementsHeader(
     vm: ExpenseTrackerViewModel,

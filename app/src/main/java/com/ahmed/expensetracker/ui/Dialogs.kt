@@ -122,6 +122,7 @@ import android.os.Build
 import androidx.core.content.ContextCompat
 import kotlin.math.roundToLong
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AddEditExpenseDialog(vm: ExpenseTrackerViewModel, existing: Expense?, accounts: List<Account>, selectedId: Long, usedCats: List<String>, onClose: () -> Unit) {
     var accountId by remember { mutableStateOf(existing?.accountId ?: selectedId) }
