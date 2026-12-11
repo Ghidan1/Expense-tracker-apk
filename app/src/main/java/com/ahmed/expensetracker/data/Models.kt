@@ -1,7 +1,10 @@
 package com.ahmed.expensetracker.data
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
+import java.math.BigDecimal
+import java.math.RoundingMode
 
 /** الحسابات الجاهزة من أول تشغيل — بدون أي مصاريف، وأرصدة افتتاحية صفر. */
 object SeedData {
@@ -9,6 +12,35 @@ object SeedData {
     const val CREDIT_CARD_ID = 2L
     const val NBE_ACCOUNT_ID = 3L
     const val LINKED_DEBIT_CARD_LAST4 = "9014" // بطاقة الخصم المباشر لحساب 5037
+}
+
+/**
+ * الفلوس كلها قروش صحيحة (Long) داخليًا — مفيش فروق تقريب أبدًا.
+ * التحويل من جنيه عشري: round(amount * 100) بالضبط.
+ */
+fun egpToPiasters(amount: Double): Long =
+    BigDecimal.valueOf(amount).movePointRight(2).setScale(0, RoundingMode.HALF_UP).toLong()
+
+/** تحويل نص مبلغ مكتوب (جنيه) لقروش — null لو النص مش رقم صالح. */
+fun parseMoneyToPiasters(text: String): Long? {
+    val cleaned = text.trim().replace(",", "")
+    if (cleaned.isEmpty()) return null
+    return runCatching {
+        BigDecimal(cleaned).movePointRight(2).setScale(0, RoundingMode.HALF_UP).toLong()
+    }.getOrNull()
+}
+
+/** قروش -> نص جنيه للعرض في خانات الإدخال (من غير أصفار زايدة). */
+fun piastersToInput(piasters: Long): String {
+    val sign = if (piasters < 0) "-" else ""
+    val abs = kotlin.math.abs(piasters)
+    val pounds = abs / 100
+    val cents = (abs % 100).toInt()
+    return when {
+        cents == 0 -> "$sign$pounds"
+        cents % 10 == 0 -> "$sign$pounds.${cents / 10}"
+        else -> "$sign$pounds.${cents.toString().padStart(2, '0')}"
+    }
 }
 
 @Entity(tableName = "accounts")
@@ -19,16 +51,22 @@ data class Account(
     val kind: String,        // "debit" أو "credit"
     val last4: String,       // "5037" / "7900" / "0495"
     val linkedCardLast4: String? = null, // 9014 لحساب 5037، 0495 نفسه لحساب NBE
-    val openingBalance: Double = 0.0 // للخصم المباشر فقط؛ الكريديت لا رصيد له
+    val openingBalance: Long = 0L // قروش — للخصم المباشر فقط؛ الكريديت لا رصيد له
 ) {
     val isCredit: Boolean get() = kind == "credit"
 }
 
-@Entity(tableName = "expenses")
+@Entity(
+    tableName = "expenses",
+    indices = [
+        Index(value = ["accountId", "date"]),
+        Index(value = ["accountId", "reference"])
+    ]
+)
 data class Expense(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val accountId: Long,
-    val amount: Double,
+    val amount: Long,        // قروش
     val direction: String,   // "out" صرف / "in" دخل
     val category: String,
     val note: String = "",
@@ -37,40 +75,61 @@ data class Expense(
     val reference: String = "" // مرجع SMS مثل IPN ref عند توفره
 )
 
-@Entity(tableName = "budgets")
+@Entity(
+    tableName = "budgets",
+    indices = [Index(value = ["accountId", "category"], unique = true)]
+)
 data class Budget(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val accountId: Long,
     val category: String,
-    val monthlyLimit: Double
+    val monthlyLimit: Long // قروش
 )
 
-@Entity(tableName = "subscriptions")
+@Entity(
+    tableName = "subscriptions",
+    indices = [Index(value = ["accountId"])]
+)
 data class Subscription(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val accountId: Long,
     val name: String,
-    val amount: Double,
+    val amount: Long,        // قروش
     val cycle: String,       // "monthly" / "yearly"
     val nextRenewalDate: String // yyyy-MM-dd
 )
 
-@Entity(tableName = "installments")
+@Entity(
+    tableName = "installments",
+    indices = [Index(value = ["accountId"])]
+)
 data class Installment(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val accountId: Long,     // دائمًا كريديت 7900
     val itemName: String,
-    val monthlyAmount: Double,
+    val monthlyAmount: Long, // قروش
     val totalMonths: Int,
     val monthsPaid: Int = 0,
     val firstInstallmentDate: String, // yyyy-MM-dd
     val note: String = ""
 ) {
-    val totalAmount: Double get() = monthlyAmount * totalMonths
-    val paidAmount: Double get() = monthlyAmount * monthsPaid
-    val remainingAmount: Double get() = monthlyAmount * (totalMonths - monthsPaid)
+    val totalAmount: Long get() = monthlyAmount * totalMonths
+    val paidAmount: Long get() = monthlyAmount * monthsPaid
+    val remainingAmount: Long get() = monthlyAmount * (totalMonths - monthsPaid).coerceAtLeast(0)
     val remainingMonths: Int get() = (totalMonths - monthsPaid).coerceAtLeast(0)
     val progress: Float
         get() = if (totalMonths == 0) 0f else monthsPaid.toFloat() / totalMonths
     val isDone: Boolean get() = monthsPaid >= totalMonths
 }
+
+/** قاعدة تصنيف متعلَّمة: مفتاح تاجر موحّد -> تصنيف اختاره أحمد بنفسه. */
+@Entity(
+    tableName = "merchant_rules",
+    indices = [Index(value = ["merchantKey"], unique = true)]
+)
+data class MerchantRule(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val merchantKey: String,
+    val category: String,
+    val updatedAt: Long = 0L
+)

@@ -1,19 +1,37 @@
 package com.ahmed.expensetracker
 
+import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import com.ahmed.expensetracker.data.AppDatabase
 import com.ahmed.expensetracker.data.Repository
 import com.ahmed.expensetracker.ui.ExpenseTrackerApp
 import com.ahmed.expensetracker.ui.ExpenseTrackerViewModel
+import com.ahmed.expensetracker.work.BackupWorker
+import com.ahmed.expensetracker.work.InstallmentReminderWorker
 
 class MainActivity : ComponentActivity() {
+
+    private val openAdd = mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        openAdd.value = wantsAdd(intent)
+
+        // نسخ احتياطي أسبوعي تلقائي لذاكرة التطبيق الداخلية
+        BackupWorker.schedule(this)
+        // تنبيهات الأقساط لو مفعّلة من قبل
+        val prefs = getSharedPreferences("expense_tracker_prefs", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("installment_reminders", false)) {
+            InstallmentReminderWorker.schedule(this)
+        }
+
         val db = AppDatabase.get(this)
         val repo = Repository(db.dao())
         val vm = ViewModelProvider(this, object : ViewModelProvider.Factory {
@@ -23,7 +41,18 @@ class MainActivity : ComponentActivity() {
         })[ExpenseTrackerViewModel::class.java]
 
         setContent {
-            Surface { ExpenseTrackerApp(vm) }
+            Surface { ExpenseTrackerApp(vm, openAddInitially = openAdd.value) }
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (wantsAdd(intent)) openAdd.value = true
+    }
+
+    /** اختصار اللانشر بيبعت extra نصي "true" (مش boolean). */
+    private fun wantsAdd(intent: Intent?): Boolean =
+        intent?.getStringExtra("open_add") == "true" ||
+            intent?.getBooleanExtra("open_add", false) == true
 }

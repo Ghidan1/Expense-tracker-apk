@@ -13,14 +13,20 @@ import com.ahmed.expensetracker.data.SmsImportResult
 import com.ahmed.expensetracker.data.Subscription
 import com.ahmed.expensetracker.data.SubscriptionSuggestion
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
@@ -29,81 +35,47 @@ import java.time.temporal.WeekFields
 
 enum class HomeTab { EXPENSES, INSTALLMENTS }
 
-/** إجماليات حساب واحد — تُحسب مرة واحدة في الخلفية، مش في الـ Compose. */
-data class AccountTotals(val out: Double, val inn: Double) {
-    fun remaining(openingBalance: Double): Double = openingBalance + inn - out
+/** إجماليات حساب واحد (قروش) — من SQL مباشرة. */
+data class AccountTotals(val out: Long, val inn: Long) {
+    fun remaining(openingBalance: Long): Long = openingBalance + inn - out
 }
 
-data class DayBar(val date: LocalDate, val out: Double, val frac: Float)
-data class CatSpend(val category: String, val amount: Double, val pct: Int)
+data class DayBar(val date: LocalDate, val out: Long, val frac: Float)
+data class CatSpend(val category: String, val amount: Long, val pct: Int)
 
-/** كل أرقام "نظرة عامة" جاهزة — بتمريرة واحدة على الحركات في خيط خلفية. */
+/** كل أرقام "نظرة عامة" جاهزة — من استعلامات SQL مجمّعة، مش مسح في Kotlin. */
 data class OverviewData(
-    val monthOut: Double,
-    val monthIn: Double,
+    val monthOut: Long,
+    val monthIn: Long,
     val count: Int,
-    val avg: Double,
-    val todayOut: Double,
-    val weekOut: Double,
-    val weekIn: Double,
+    val avg: Long,
+    val todayOut: Long,
+    val weekOut: Long,
+    val weekIn: Long,
     val weekStart: LocalDate,
     val weekEnd: LocalDate,
     val weekBars: List<DayBar>,
     val ranked: List<CatSpend>
 )
 
+/** توقّع الأقساط: ملتزم بيه الشهر الجاي والـ 3 شهور الجايين (قروش). */
+data class InstallmentForecast(
+    val nextMonthAmount: Long,
+    val next3MonthsAmount: Long,
+    val activeCount: Int,
+    val nextItemName: String?,
+    val nextDueDate: LocalDate?,
+    val nextAmount: Long
+)
+
 sealed interface MovementRow {
-    data class Header(val date: LocalDate, val out: Double, val inn: Double) : MovementRow
+    data class Header(val date: LocalDate, val out: Long, val inn: Long) : MovementRow
     data class Item(val expense: Expense) : MovementRow
 }
 
-data class FilteredMovements(val rows: List<MovementRow>, val totalOut: Double, val totalIn: Double)
+data class FilteredMovements(val rows: List<MovementRow>, val totalOut: Long, val totalIn: Long)
 
-/** حساب نظرة عامة كاملة من قايمة حركات — بتمريرة واحدة، وparse للتاريخ مرة واحدة بس. */
-fun computeOverview(list: List<Expense>): OverviewData {
-    val today = LocalDate.now()
-    val monthPrefix = today.toString().substring(0, 7)
-    var monthOut = 0.0
-    var monthIn = 0.0
-    var count = 0
-    var todayOut = 0.0
-    val weekFields = WeekFields.of(DayOfWeek.SATURDAY, 1)
-    val weekStart = today.with(weekFields.dayOfWeek(), 1)
-    val weekEnd = weekStart.plusDays(6)
-    var weekOut = 0.0
-    var weekIn = 0.0
-    val dayOut = DoubleArray(7)
-    val catMap = mutableMapOf<String, Double>()
-    for (e in list) {
-        val d = runCatching { LocalDate.parse(e.date) }.getOrNull() ?: continue
-        if (e.date.startsWith(monthPrefix)) {
-            count++
-            if (e.direction == "out") {
-                monthOut += e.amount
-                catMap[e.category] = (catMap[e.category] ?: 0.0) + e.amount
-            } else monthIn += e.amount
-        }
-        if (d == today && e.direction == "out") todayOut += e.amount
-        if (!d.isBefore(weekStart) && !d.isAfter(weekEnd)) {
-            if (e.direction == "out") weekOut += e.amount else weekIn += e.amount
-        }
-        val idx = 6 - ChronoUnit.DAYS.between(d, today).toInt()
-        if (idx in 0..6 && e.direction == "out") dayOut[idx] += e.amount
-    }
-    val maxVal = dayOut.maxOrNull() ?: 0.0
-    val bars = (0..6).map { i ->
-        DayBar(today.minusDays((6 - i).toLong()), dayOut[i], if (maxVal > 0) (dayOut[i] / maxVal).toFloat() else 0f)
-    }
-    val ranked = catMap.entries.sortedByDescending { it.value }
-        .map { CatSpend(it.key, it.value, if (monthOut > 0) (it.value / monthOut * 100).toInt() else 0) }
-    return OverviewData(
-        monthOut, monthIn, count,
-        if (today.dayOfMonth > 0) monthOut / today.dayOfMonth else 0.0,
-        todayOut, weekOut, weekIn, weekStart, weekEnd, bars, ranked
-    )
-}
-
-/** فلترة + تجميع الحركات باليوم — بتتحسب في خيط خلفية، فالكتابة في البحث متعلّقش الواجهة. */
+/** فلترة + تجميع الحركات باليوم — في خيط خلفية، والبحث مهدّى بـ debounce. */
 fun computeFilteredMovements(
     expenses: List<Expense>,
     query: String,
@@ -119,8 +91,8 @@ fun computeFilteredMovements(
     val weekEnd = weekStart.plusDays(6)
     val monthPrefix = today.toString().substring(0, 7)
     val filtered = ArrayList<Expense>(expenses.size)
-    var totalOut = 0.0
-    var totalIn = 0.0
+    var totalOut = 0L
+    var totalIn = 0L
     for (e in expenses) {
         if (query.isNotBlank() && !e.note.contains(query, ignoreCase = true) && !e.category.contains(query, ignoreCase = true)) continue
         if (dirFilter != "all" && e.direction != dirFilter) continue
@@ -137,11 +109,11 @@ fun computeFilteredMovements(
         filtered.add(e)
         if (e.direction == "out") totalOut += e.amount else totalIn += e.amount
     }
-    // الحركات جاية من Room مرتبة تاريخ تنازلي — groupBy بيحافظ على الترتيب.
+    // الحركات جاية من Room مرتبة تاريخ تنازلي — التجميع بيحافظ على الترتيب.
     val rows = ArrayList<MovementRow>(filtered.size + 8)
     var currentDate = ""
-    var dayOut = 0.0
-    var dayIn = 0.0
+    var dayOut = 0L
+    var dayIn = 0L
     var dayItems = ArrayList<Expense>()
     fun flush() {
         if (dayItems.isEmpty()) return
@@ -149,8 +121,8 @@ fun computeFilteredMovements(
         rows.add(MovementRow.Header(d, dayOut, dayIn))
         for (e in dayItems) rows.add(MovementRow.Item(e))
         dayItems = ArrayList()
-        dayOut = 0.0
-        dayIn = 0.0
+        dayOut = 0L
+        dayIn = 0L
     }
     for (e in filtered) {
         if (e.date != currentDate) {
@@ -164,56 +136,216 @@ fun computeFilteredMovements(
     return FilteredMovements(rows, totalOut, totalIn)
 }
 
+@OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 class ExpenseTrackerViewModel(private val repo: Repository) : ViewModel() {
 
     val accounts: StateFlow<List<Account>> =
-        repo.accounts().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        repo.accounts()
+            .distinctUntilChanged()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    var selectedAccountId = MutableStateFlow(SeedData.CIB_ACCOUNT_ID)
-    var homeTab = MutableStateFlow(HomeTab.EXPENSES)
-    var expenses = MutableStateFlow<List<Expense>>(emptyList())
-    var budgets = MutableStateFlow<List<Budget>>(emptyList())
-    var subscriptions = MutableStateFlow<List<Subscription>>(emptyList())
-    var installments = MutableStateFlow<List<Installment>>(emptyList())
-    var monthSummary = MutableStateFlow<MonthSummary?>(null)
-    var importResult = MutableStateFlow<List<SmsImportResult>?>(null)
-    var message = MutableStateFlow<String?>(null)
-    var suggestions = MutableStateFlow<List<SubscriptionSuggestion>>(emptyList())
-    var exportJson = MutableStateFlow<String?>(null)
-    var isDarkTheme = MutableStateFlow(false)
+    private val _selectedAccountId = MutableStateFlow(SeedData.CIB_ACCOUNT_ID)
+    val selectedAccountId: StateFlow<Long> = _selectedAccountId
 
-    // حالة البحث والفلاتر — في الـ ViewModel عشان الفلترة تتحسب في خيط خلفية.
-    var searchQuery = MutableStateFlow("")
-    var dirFilter = MutableStateFlow("all") // all / out / in
-    var periodFilter = MutableStateFlow("all") // all / today / week / month / custom
-    var catFilter = MutableStateFlow("كل التصنيفات")
-    var fromDate = MutableStateFlow(LocalDate.now().minusDays(30))
-    var toDate = MutableStateFlow(LocalDate.now())
+    private val _homeTab = MutableStateFlow(HomeTab.EXPENSES)
+    val homeTab: StateFlow<HomeTab> = _homeTab
 
-    /** إجماليات كل حساب — مصدر واحد لكل الكروت، بدل ما كل كارت يحسب لوحده. */
-    val accountTotals: StateFlow<Map<Long, AccountTotals>> =
-        repo.allExpensesFlow()
-            .map { list ->
-                val map = mutableMapOf<Long, AccountTotals>()
-                for (e in list) {
-                    val cur = map[e.accountId] ?: AccountTotals(0.0, 0.0)
-                    map[e.accountId] = if (e.direction == "out") cur.copy(out = cur.out + e.amount)
-                    else cur.copy(inn = cur.inn + e.amount)
-                }
-                map
+    private val _importResult = MutableStateFlow<List<SmsImportResult>?>(null)
+    val importResult: StateFlow<List<SmsImportResult>?> = _importResult
+
+    private val _exportJson = MutableStateFlow<String?>(null)
+    val exportJson: StateFlow<String?> = _exportJson
+
+    private val _isDarkTheme = MutableStateFlow(false)
+    val isDarkTheme: StateFlow<Boolean> = _isDarkTheme
+
+    // حالة البحث والفلاتر
+    private val _searchQuery = MutableStateFlow("")
+    val searchQuery: StateFlow<String> = _searchQuery
+    private val _dirFilter = MutableStateFlow("all")
+    val dirFilter: StateFlow<String> = _dirFilter
+    private val _periodFilter = MutableStateFlow("all")
+    val periodFilter: StateFlow<String> = _periodFilter
+    private val _catFilter = MutableStateFlow("كل التصنيفات")
+    val catFilter: StateFlow<String> = _catFilter
+    private val _fromDate = MutableStateFlow(LocalDate.now().minusDays(30))
+    val fromDate: StateFlow<LocalDate> = _fromDate
+    private val _toDate = MutableStateFlow(LocalDate.now())
+    val toDate: StateFlow<LocalDate> = _toDate
+
+    fun setHomeTab(tab: HomeTab) { _homeTab.value = tab }
+    fun setDarkTheme(dark: Boolean) { _isDarkTheme.value = dark }
+    fun setSearchQuery(q: String) { _searchQuery.value = q }
+    fun setDirFilter(v: String) { _dirFilter.value = v }
+    fun setPeriodFilter(v: String) { _periodFilter.value = v }
+    fun setCatFilter(v: String) { _catFilter.value = v }
+    fun setFromDate(d: LocalDate) { _fromDate.value = d }
+    fun setToDate(d: LocalDate) { _toDate.value = d }
+    fun clearExport() { _exportJson.value = null }
+    fun clearImportResult() { _importResult.value = null }
+
+    // كل بيانات الحساب المختار مشتقة بـ flatMapLatest — تبديل الحساب بيلغي الاشتراك القديم
+    // فورًا، فمفيش سباق بيانات حساب قديم يظهر على حساب جديد.
+    val expenses: StateFlow<List<Expense>> = _selectedAccountId
+        .flatMapLatest { repo.expenses(it) }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val budgets: StateFlow<List<Budget>> = _selectedAccountId
+        .flatMapLatest { repo.budgets(it) }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val subscriptions: StateFlow<List<Subscription>> = _selectedAccountId
+        .flatMapLatest { repo.subscriptions(it) }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val installments: StateFlow<List<Installment>> = _selectedAccountId
+        .flatMapLatest { repo.installments(it) }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** أقساط الكريديت دايمًا (للتوقّع على الرئيسية) بغض النظر عن الحساب المختار. */
+    val creditInstallments: StateFlow<List<Installment>> = repo.installments(SeedData.CREDIT_CARD_ID)
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val usedCategories: StateFlow<List<String>> = _selectedAccountId
+        .flatMapLatest { repo.usedCategories(it) }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** إنفاق الشهر الحالي لكل تصنيف (للميزانيات) — SQL GROUP BY. */
+    val categorySpendThisMonth: StateFlow<Map<String, Long>> = _selectedAccountId
+        .flatMapLatest { repo.categoryMonthFlow(it, YearMonth.now().toString()) }
+        .map { rows -> rows.associate { it.category to it.total } }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    /** إجماليات كل حساب — SUM/GROUP BY في SQL، مصدر واحد لكل الكروت. */
+    val accountTotals: StateFlow<Map<Long, AccountTotals>> = repo.accountTotalsFlow()
+        .map { rows -> rows.associate { it.accountId to AccountTotals(it.outTotal, it.inTotal) } }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    /** نظرة عامة من استعلامات SQL مجمّعة للحساب المختار. */
+    val overview: StateFlow<OverviewData?> = _selectedAccountId.flatMapLatest { accountId ->
+        val today = LocalDate.now()
+        val weekFields = WeekFields.of(DayOfWeek.SATURDAY, 1)
+        val weekStart = today.with(weekFields.dayOfWeek(), 1)
+        val weekEnd = weekStart.plusDays(6)
+        combine(
+            repo.monthTotalsFlow(accountId, YearMonth.now().toString()),
+            repo.rangeTotalsFlow(accountId, weekStart.toString(), weekEnd.toString()),
+            repo.rangeTotalsFlow(accountId, today.toString(), today.toString()),
+            repo.dailyOutFlow(accountId, today.minusDays(6).toString()),
+            repo.categoryMonthFlow(accountId, YearMonth.now().toString())
+        ) { month, week, todayTotals, daily, cats ->
+            val byDate = daily.associate { it.date to it.outTotal }
+            val dayValues = (0..6).map { i ->
+                val d = today.minusDays((6 - i).toLong())
+                d to (byDate[d.toString()] ?: 0L)
             }
-            .flowOn(Dispatchers.Default)
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+            val maxVal = dayValues.maxOfOrNull { it.second } ?: 0L
+            OverviewData(
+                monthOut = month.outTotal,
+                monthIn = month.inTotal,
+                count = month.count,
+                avg = if (today.dayOfMonth > 0) month.outTotal / today.dayOfMonth else 0L,
+                todayOut = todayTotals.outTotal,
+                weekOut = week.outTotal,
+                weekIn = week.inTotal,
+                weekStart = weekStart,
+                weekEnd = weekEnd,
+                weekBars = dayValues.map { (d, v) ->
+                    DayBar(d, v, if (maxVal > 0) v.toFloat() / maxVal.toFloat() else 0f)
+                },
+                ranked = cats.map { row ->
+                    CatSpend(
+                        row.category, row.total,
+                        if (month.outTotal > 0) (row.total * 100 / month.outTotal).toInt() else 0
+                    )
+                }
+            )
+        }
+    }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
-    /** نظرة عامة جاهزة للحساب المختار — بتتحسب في الخلفية عند كل تغيير. */
-    val overview: StateFlow<OverviewData?> =
-        combine(expenses, selectedAccountId) { list, _ -> computeOverview(list) }
-            .flowOn(Dispatchers.Default)
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    /** ملخص الشهر الحالي — مشتق من SQL، بيتبدل مع الحساب من غير سباق. */
+    val monthSummary: StateFlow<MonthSummary?> = _selectedAccountId.flatMapLatest { accountId ->
+        combine(
+            repo.monthTotalsFlow(accountId, YearMonth.now().toString()),
+            repo.categoryMonthFlow(accountId, YearMonth.now().toString())
+        ) { totals, cats ->
+            val top = cats.firstOrNull()
+            MonthSummary(
+                totalOut = totals.outTotal, totalIn = totals.inTotal,
+                net = totals.inTotal - totals.outTotal, count = totals.count,
+                topCategory = top?.category, topCategoryAmount = top?.total ?: 0L
+            )
+        }
+    }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
-    /** الحركات المفلترة ومجمّعة باليوم — جاهزة للعرض في LazyColumn بمفاتيح ثابتة. */
+    /** اقتراحات اشتراكات مشتقة بـ combine — من غير تحديث يدوي بعد كل تعديل. */
+    val suggestions: StateFlow<List<SubscriptionSuggestion>> = _selectedAccountId.flatMapLatest { accountId ->
+        combine(
+            repo.subscriptionCandidates(accountId),
+            repo.subscriptions(accountId)
+        ) { candidates, tracked -> repo.subscriptionSuggestions(candidates, tracked) }
+    }
+        .flowOn(Dispatchers.Default)
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** توقّع الأقساط للشهر الجاي والـ 3 شهور الجايين. */
+    val installmentForecast: StateFlow<InstallmentForecast?> = creditInstallments
+        .map { list -> computeForecast(list) }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    private fun computeForecast(list: List<Installment>): InstallmentForecast? {
+        val active = list.filter { !it.isDone }
+        if (active.isEmpty()) return null
+        val today = LocalDate.now()
+        val nextMonth = YearMonth.now().plusMonths(1)
+        val horizon3 = YearMonth.now().plusMonths(3).atEndOfMonth()
+        var nextMonthAmount = 0L
+        var next3Amount = 0L
+        var nextItem: String? = null
+        var nextDue: LocalDate? = null
+        var nextAmount = 0L
+        for (inst in active) {
+            val first = runCatching { LocalDate.parse(inst.firstInstallmentDate) }.getOrNull() ?: continue
+            for (k in inst.monthsPaid until inst.totalMonths) {
+                val due = first.plusMonths(k.toLong())
+                if (YearMonth.from(due) == nextMonth) nextMonthAmount += inst.monthlyAmount
+                if (!due.isBefore(today) && !due.isAfter(horizon3)) next3Amount += inst.monthlyAmount
+                if (k == inst.monthsPaid && (nextDue == null || due.isBefore(nextDue))) {
+                    nextDue = due; nextItem = inst.itemName; nextAmount = inst.monthlyAmount
+                }
+            }
+        }
+        return InstallmentForecast(
+            nextMonthAmount = nextMonthAmount,
+            next3MonthsAmount = next3Amount,
+            activeCount = active.size,
+            nextItemName = nextItem,
+            nextDueDate = nextDue,
+            nextAmount = nextAmount
+        )
+    }
+
+    /** الحركات المفلترة ومجمّعة باليوم — بحث مهدّى 200ms. */
     val filteredMovements: StateFlow<FilteredMovements> =
-        combine(expenses, searchQuery, dirFilter, periodFilter, catFilter, fromDate, toDate) { args ->
+        combine(
+            expenses,
+            _searchQuery.debounce(200).distinctUntilChanged(),
+            _dirFilter, _periodFilter, _catFilter, _fromDate, _toDate
+        ) { args ->
             @Suppress("UNCHECKED_CAST")
             val list = args[0] as List<Expense>
             computeFilteredMovements(
@@ -223,60 +355,64 @@ class ExpenseTrackerViewModel(private val repo: Repository) : ViewModel() {
             )
         }
             .flowOn(Dispatchers.Default)
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), FilteredMovements(emptyList(), 0.0, 0.0))
-
-    private var jobs = mutableListOf<kotlinx.coroutines.Job>()
+            .distinctUntilChanged()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), FilteredMovements(emptyList(), 0L, 0L))
 
     fun selectAccount(id: Long) {
-        selectedAccountId.value = id
+        _selectedAccountId.value = id
         // الأقساط تظهر فقط مع كريديت 7900؛ التبديل لأي حساب آخر يرجّع لعرض المصاريف
-        if (id != SeedData.CREDIT_CARD_ID) homeTab.value = HomeTab.EXPENSES
-        jobs.forEach { it.cancel() }
-        jobs = mutableListOf(
-            viewModelScope.launch { repo.expenses(id).collect { expenses.value = it } },
-            viewModelScope.launch { repo.budgets(id).collect { budgets.value = it } },
-            viewModelScope.launch { repo.subscriptions(id).collect { subscriptions.value = it } },
-            viewModelScope.launch { repo.installments(id).collect { installments.value = it } }
-        )
-        refreshMonthSummary()
-        refreshSuggestions()
+        if (id != SeedData.CREDIT_CARD_ID) _homeTab.value = HomeTab.EXPENSES
     }
 
-    fun refreshMonthSummary(month: YearMonth = YearMonth.now()) {
-        viewModelScope.launch(Dispatchers.Default) {
-            monthSummary.value = repo.monthSummary(selectedAccountId.value, month)
+    suspend fun compareMonths(a: YearMonth, b: YearMonth): Triple<MonthSummary, MonthSummary, Map<String, Pair<Long, Long>>> =
+        withContext(Dispatchers.Default) {
+            val accountId = _selectedAccountId.value
+            val summaryA = repo.monthSummary(accountId, a)
+            val summaryB = repo.monthSummary(accountId, b)
+            val catsA = repo.categoryMonth(accountId, a).associate { it.category to it.total }
+            val catsB = repo.categoryMonth(accountId, b).associate { it.category to it.total }
+            val table = (catsA.keys + catsB.keys).associateWith { c ->
+                (catsA[c] ?: 0L) to (catsB[c] ?: 0L)
+            }
+            Triple(summaryA, summaryB, table)
         }
-    }
-
-    fun refreshSuggestions() {
-        viewModelScope.launch(Dispatchers.Default) {
-            suggestions.value = repo.detectSubscriptions(selectedAccountId.value)
-        }
-    }
-
-    suspend fun compareMonths(a: YearMonth, b: YearMonth): Pair<MonthSummary, MonthSummary> =
-        repo.compareMonths(selectedAccountId.value, a, b)
 
     fun nextInstallmentDate(i: Installment): String = repo.nextInstallmentDate(i)
 
     fun addExpense(e: Expense) {
-        viewModelScope.launch { repo.addExpense(e); refreshMonthSummary(); refreshSuggestions() }
+        viewModelScope.launch {
+            repo.addExpense(e)
+            if (e.note.isNotBlank()) repo.learnCategory(e.note, e.category)
+        }
     }
 
-    fun updateExpense(e: Expense) {
-        viewModelScope.launch { repo.updateExpense(e); refreshMonthSummary(); refreshSuggestions() }
+    fun updateExpense(e: Expense, previousCategory: String? = null) {
+        viewModelScope.launch {
+            repo.updateExpense(e)
+            // تصحيح تصنيف = قاعدة متعلَّمة للتاجر ده بعد كده
+            if (e.note.isNotBlank() && previousCategory != null && previousCategory != e.category) {
+                repo.learnCategory(e.note, e.category)
+            }
+        }
     }
 
     fun deleteExpense(expense: Expense) {
-        viewModelScope.launch { repo.deleteExpense(expense); refreshMonthSummary(); refreshSuggestions() }
+        viewModelScope.launch { repo.deleteExpense(expense) }
     }
 
-    fun updateOpeningBalance(account: Account, balance: Double) {
+    /** تراجع عن حذف — بيرجع نفس الصف بنفس الـ id. */
+    fun restoreExpense(expense: Expense) {
+        viewModelScope.launch { repo.restoreExpense(expense) }
+    }
+
+    fun updateOpeningBalance(account: Account, balance: Long) {
         viewModelScope.launch { repo.updateAccount(account.copy(openingBalance = balance)) }
     }
 
-    fun saveBudget(category: String, limit: Double) {
-        viewModelScope.launch { repo.upsertBudget(Budget(accountId = selectedAccountId.value, category = category, monthlyLimit = limit)) }
+    fun saveBudget(category: String, limit: Long) {
+        viewModelScope.launch {
+            repo.upsertBudget(Budget(accountId = _selectedAccountId.value, category = category, monthlyLimit = limit))
+        }
     }
 
     fun deleteBudget(b: Budget) {
@@ -284,7 +420,7 @@ class ExpenseTrackerViewModel(private val repo: Repository) : ViewModel() {
     }
 
     fun addSubscription(s: Subscription) {
-        viewModelScope.launch { repo.addSubscription(s); refreshSuggestions() }
+        viewModelScope.launch { repo.addSubscription(s) }
     }
 
     fun updateSubscription(s: Subscription) {
@@ -292,7 +428,7 @@ class ExpenseTrackerViewModel(private val repo: Repository) : ViewModel() {
     }
 
     fun deleteSubscription(s: Subscription) {
-        viewModelScope.launch { repo.deleteSubscription(s); refreshSuggestions() }
+        viewModelScope.launch { repo.deleteSubscription(s) }
     }
 
     fun addInstallment(i: Installment) {
@@ -305,7 +441,7 @@ class ExpenseTrackerViewModel(private val repo: Repository) : ViewModel() {
 
     fun markInstallmentPaid(installment: Installment) {
         if (installment.isDone) return
-        viewModelScope.launch { repo.updateInstallment(installment.copy(monthsPaid = installment.monthsPaid + 1)) }
+        viewModelScope.launch { repo.markInstallmentPaid(installment.id) }
     }
 
     fun deleteInstallment(installment: Installment) {
@@ -313,27 +449,20 @@ class ExpenseTrackerViewModel(private val repo: Repository) : ViewModel() {
     }
 
     fun importSms(text: String) {
-        viewModelScope.launch {
-            val results = repo.importSmsBatch(text, selectedAccountId.value)
-            importResult.value = results
-            refreshMonthSummary(); refreshSuggestions()
+        viewModelScope.launch(Dispatchers.Default) {
+            _importResult.value = repo.importSmsBatch(text, _selectedAccountId.value)
         }
     }
 
     fun prepareExport() {
-        viewModelScope.launch { exportJson.value = repo.exportJson() }
+        viewModelScope.launch(Dispatchers.Default) { _exportJson.value = repo.exportJson() }
     }
 
     fun importJsonText(json: String, onDone: (Boolean) -> Unit) {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.Default) {
             val ok = repo.importJson(json)
-            if (ok) { refreshMonthSummary(); refreshSuggestions() }
-            onDone(ok)
+            withContext(Dispatchers.Main) { onDone(ok) }
         }
-    }
-
-    init {
-        selectAccount(SeedData.CIB_ACCOUNT_ID)
     }
 
     companion object {

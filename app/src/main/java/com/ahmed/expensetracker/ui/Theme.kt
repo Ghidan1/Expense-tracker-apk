@@ -1,0 +1,173 @@
+package com.ahmed.expensetracker.ui
+
+import android.content.Context
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.ahmed.expensetracker.R
+import com.ahmed.expensetracker.data.Account
+import com.ahmed.expensetracker.data.Budget
+import com.ahmed.expensetracker.data.Expense
+import com.ahmed.expensetracker.data.Installment
+import com.ahmed.expensetracker.data.MonthSummary
+import com.ahmed.expensetracker.data.SeedData
+import com.ahmed.expensetracker.data.SmsImportResult
+import com.ahmed.expensetracker.data.Subscription
+import com.ahmed.expensetracker.data.SubscriptionSuggestion
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.temporal.ChronoUnit
+import java.util.Locale
+import kotlinx.coroutines.launch
+
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Switch
+import androidx.compose.runtime.rememberCoroutineScope
+import com.ahmed.expensetracker.data.parseMoneyToPiasters
+import com.ahmed.expensetracker.data.piastersToInput
+import com.ahmed.expensetracker.widget.ExpenseWidgetUpdater
+import com.ahmed.expensetracker.work.InstallmentReminderWorker
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.content.ContextCompat
+import kotlin.math.roundToLong
+
+val Green = Color(0xFF0A6E4E)
+val GreenDark = Color(0xFF0F7A55)
+val GreenBright = Color(0xFF3ECF9B)
+val Amber = Color(0xFFC77400)
+val AmberDark = Color(0xFFF0A63C)
+val Red = Color(0xFFB3261E)
+
+val CairoFont = FontFamily(
+    Font(R.font.cairo_regular, FontWeight.Normal),
+    Font(R.font.cairo_bold, FontWeight.Bold)
+)
+
+fun lightScheme() = lightColorScheme(
+    primary = Green, secondary = Amber, error = Red,
+    background = Color(0xFFF4F6F2), surface = Color.White,
+    onPrimary = Color.White, onBackground = Color(0xFF1A1A1A), onSurface = Color(0xFF1A1A1A)
+)
+
+fun darkScheme() = darkColorScheme(
+    primary = GreenBright, secondary = AmberDark, error = Color(0xFFFF8A80),
+    background = Color(0xFF0D120E), surface = Color(0xFF171E19),
+    onPrimary = Color(0xFF06281C), onBackground = Color(0xFFE8EDE9), onSurface = Color(0xFFE8EDE9)
+)
+
+// ---------- Formatting helpers ----------
+/** تنسيق قروش للعرض: جنيه صحيح من غير كسور، وغير كده خانتين عشريتين. */
+fun egp(piasters: Long): String {
+    val pounds = piasters / 100.0
+    return if (piasters % 100L == 0L) "%,.0f ج.م".format(Locale.US, pounds)
+    else "%,.2f ج.م".format(Locale.US, pounds)
+}
+
+fun egpShort(piasters: Long): String = egp(piasters)
+
+val arabicWeekdays = arrayOf("الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت")
+val arabicMonths = arrayOf(
+    "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
+    "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"
+)
+
+fun arabicDate(d: LocalDate): String = "${arabicWeekdays[d.dayOfWeek.value % 7]} ${d.dayOfMonth} ${arabicMonths[d.monthValue - 1]} ${d.year}"
+fun arabicMonthName(ym: YearMonth): String = "${arabicMonths[ym.monthValue - 1]} ${ym.year}"
+fun dayHeading(d: LocalDate): String = "${arabicWeekdays[d.dayOfWeek.value % 7]} ${d.dayOfMonth} ${arabicMonths[d.monthValue - 1]}"
+
+fun parseDate(s: String): LocalDate = runCatching { LocalDate.parse(s) }.getOrElse { LocalDate.now() }
+
+val expenseCategories = listOf("أكل وشرب", "مواصلات", "فواتير", "تسوق", "ترفيه", "صحة", "تعليم", "شغل", "أخرى")
+val incomeCategories = listOf("مرتب", "تحويل وارد", "سداد كارت", "استرداد", "أخرى")
+

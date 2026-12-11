@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="add_expense"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="إضافة مصروف"
+        android:shortcutLongLabel="إضافة مصروف">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.ahmed.expensetracker"
+            android:targetClass="com.ahmed.expensetracker.MainActivity">
+            <extra
+                android:name="open_add"
+                android:value="true" />
+        </intent>
+    </shortcut>
+</shortcuts>

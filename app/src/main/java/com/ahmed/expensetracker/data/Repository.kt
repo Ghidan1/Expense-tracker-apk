@@ -1,5 +1,8 @@
 package com.ahmed.expensetracker.data
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
@@ -8,14 +11,14 @@ import java.time.format.DateTimeFormatter
 
 sealed interface SmsImportResult {
     data class Added(val expense: Expense) : SmsImportResult
-    data class Duplicate(val merchant: String, val amount: Double, val date: String) : SmsImportResult
+    data class Duplicate(val merchant: String, val amount: Long, val date: String) : SmsImportResult
     data class Unparsed(val line: String) : SmsImportResult
     data class UnknownCard(val last4: String) : SmsImportResult
 }
 
 data class ParsedSms(
     val last4: String,
-    val amount: Double,
+    val amount: Long, // قروش
     val merchant: String,
     val date: String, // yyyy-MM-dd
     val time: String,
@@ -23,7 +26,35 @@ data class ParsedSms(
     val reference: String
 )
 
-data class SubscriptionSuggestion(val name: String, val amount: Double, val months: List<String>)
+data class SubscriptionSuggestion(val name: String, val amount: Long, val months: List<String>)
+
+/**
+ * توحيد اسم التاجر لمفتاح ثابت: شيل بادئات البنك والرموز، وحّد المسافات والحالة،
+ * ووحّد الصيغ المعروفة (AMAZON / أمازون / Amazon.eg -> amazon).
+ */
+fun canonicalMerchantKey(raw: String): String {
+    var m = raw.trim().lowercase()
+    // بادئات بنكية شائعة في رسايل SMS
+    val prefixes = listOf(
+        "paymob-", "paymob ", "fawry-", "pos ", "purchase at ", "payment to ",
+        "شراء من ", "خصم عند ", "عند التاجر ", "التاجر "
+    )
+    for (p in prefixes) if (m.startsWith(p)) m = m.removePrefix(p).trim()
+    m = m.replace(Regex("[^\\p{L}\\p{N} ]+"), " ")
+        .replace(Regex("\\s+"), " ")
+        .trim()
+    val aliases = mapOf(
+        "amazon eg" to "amazon", "amazon com" to "amazon", "أمازون" to "amazon",
+        "noon com" to "noon", "نون" to "noon",
+        "uber eg" to "uber", "أوبر" to "uber",
+        "netflix com" to "netflix", "نتفليكس" to "netflix",
+        "google play" to "google", "جوجل" to "google",
+        "vodafone eg" to "vodafone", "فودافون" to "vodafone",
+        "orange eg" to "orange", "أورانج" to "orange",
+        "etisalat eg" to "etisalat", "اتصالات" to "etisalat"
+    )
+    return aliases[m] ?: m
+}
 
 object SmsParser {
     private val dateFmt = DateTimeFormatter.ofPattern("yyyy-MM-dd")
@@ -35,78 +66,92 @@ object SmsParser {
         "ديسمبر" to 12, "جانفي" to 1
     )
 
-    fun directionOf(text: String): String {
-        val t = text
-        return when {
-            Regex("IPN\\s*Inward|Inward|تحويل وارد|تم استلام|وصل.*تحويل|credited|received|استلمت", RegexOption.IGNORE_CASE).containsMatchIn(t) -> "in"
-            Regex("IPN\\s*Outward|Outward|تم خصم|تم سحب|charged|withdraw|debit|خصم", RegexOption.IGNORE_CASE).containsMatchIn(t) -> "out"
-            else -> "out"
-        }
+    // كل الأنماط مترجمة مرة واحدة — مش مع كل رسالة.
+    private val inwardRegex = Regex("IPN\\s*Inward|Inward|تحويل وارد|تم استلام|وصل.*تحويل|credited|received|استلمت", RegexOption.IGNORE_CASE)
+    private val outwardRegex = Regex("IPN\\s*Outward|Outward|تم خصم|تم سحب|charged|withdraw|debit|خصم", RegexOption.IGNORE_CASE)
+    private val cardRegex = Regex("""(?:ending with#?|ending|رقم|المنتهي(?:ة)? بـ|بطاقة[^0-9]{0,20}?|card[^0-9]{0,10}?)\s*\*?(\d{4})""")
+    private val amountBeforeRegex = Regex("""(?:EGP|LE|ج\.?م\.?|جنيه|مبلغ)\s*([\d,]+(?:\.\d{1,2})?)""")
+    private val amountAfterRegex = Regex("""([\d,]+(?:\.\d{1,2})?)\s*(?:EGP|LE|ج\.?م\.?|جنيه)""")
+    private val timeRegex = Regex("""(?:at|الساعة)\s*(\d{1,2}:\d{2})""")
+    private val refRegex = Regex("""(?:Ref(?:erence)?(?: No\.?|#|:)?|المرجع|رقم العملية|Ref:)\s*([A-Za-z0-9\-]{4,})""", RegexOption.IGNORE_CASE)
+    private val merchantAtRegex = Regex("""\bat\s+(.+?)\s+on\b""", RegexOption.IGNORE_CASE)
+    private val merchantIndRegex = Regex("""عند\s+(.+?)\s+(?:يوم|بتاريخ|في)""")
+    private val merchantLadaRegex = Regex("""لدى\s+(.+?)\s+(?:يوم|بتاريخ|في|$)""")
+    private val merchantTransferRegex = Regex("""من\s+(?:حسابك\s+)?(?:إلى|الى)\s+(.+?)\s+(?:يوم|بتاريخ|$)""")
+    private val merchantToFromRegex = Regex("""(?:to|from)\s+([A-Z][A-Za-z0-9 &\-\.]{2,40})""", RegexOption.IGNORE_CASE)
+    private val merchantIpnRegex = Regex("""(?:IPN (?:Inward|Outward)[^\n]{0,80}?)([A-Z][A-Z0-9 \-]{3,30})""")
+    private val merchantTailRegex = Regex("""\s+on\s+|\s+يوم\s+|\s+بتاريخ\s+""")
+    private val slashDateRegex = Regex("""(\d{1,2})/(\d{1,2})/(\d{2,4})""")
+    private val dashDateRegex = Regex("""(\d{1,2})-(\d{1,2})-(\d{2,4})""")
+    private val isoDateRegex = Regex("""(\d{4})-(\d{2})-(\d{2})""")
+    private val arabicMonthRegexes: List<Pair<Int, Regex>> =
+        arabicMonths.map { (name, mo) -> mo to Regex("""(\d{1,2})\s+$name\s+(\d{4})""") }
+    private val blankLineRegex = Regex("""\n\s*\n""")
+
+    fun directionOf(text: String): String = when {
+        inwardRegex.containsMatchIn(text) -> "in"
+        outwardRegex.containsMatchIn(text) -> "out"
+        else -> "out"
     }
 
     fun parse(text: String): ParsedSms? {
         val t = text.trim()
         // رقم البطاقة / الحساب: ending with#7900 / رقم 9014 / المنتهية بـ 0495 / ending 7900 / *7900 / card 7900
-        val cardMatch = Regex("""(?:ending with#?|ending|رقم|المنتهي(?:ة)? بـ|بطاقة[^0-9]{0,20}?|card[^0-9]{0,10}?)\s*\*?(\d{4})""").find(t)
-            ?: Regex("""(\d{4})\s*(?:$|[^0-9])""").find(t)?.takeIf { false } // لا نخمّن رقمًا عشوائيًا
-            ?: return null
+        val cardMatch = cardRegex.find(t) ?: return null // لا نخمّن رقمًا عشوائيًا
         val last4 = cardMatch.groupValues[1]
 
         // المبلغ: EGP 120.00 / 45.00 EGP / 500 جنيه / مبلغ 500.00 جنيه / LE 120
-        val amountMatch = Regex("""(?:EGP|LE|ج\.?م\.?|جنيه|مبلغ)\s*([\d,]+(?:\.\d{1,2})?)""").find(t)
-            ?: Regex("""([\d,]+(?:\.\d{1,2})?)\s*(?:EGP|LE|ج\.?م\.?|جنيه)""").find(t)
-            ?: return null
-        val amount = amountMatch.groupValues[1].replace(",", "").toDoubleOrNull() ?: return null
+        val amountText = (amountBeforeRegex.find(t) ?: amountAfterRegex.find(t))
+            ?.groupValues?.get(1) ?: return null
+        val amount = parseMoneyToPiasters(amountText) ?: return null
         if (amount <= 0) return null
 
         val merchant = extractMerchant(t)
         val date = extractDate(t)
-        val timeMatch = Regex("""(?:at|الساعة)\s*(\d{1,2}:\d{2})""").find(t)
-        val time = timeMatch?.groupValues?.get(1) ?: ""
-        val ref = Regex("""(?:Ref(?:erence)?(?: No\.?|#|:)?|المرجع|رقم العملية|Ref:)\s*([A-Za-z0-9\-]{4,})""", RegexOption.IGNORE_CASE)
-            .find(t)?.groupValues?.get(1)?.trim() ?: ""
+        val time = timeRegex.find(t)?.groupValues?.get(1) ?: ""
+        val ref = refRegex.find(t)?.groupValues?.get(1)?.trim() ?: ""
         return ParsedSms(last4, amount, merchant, date, time, directionOf(t), ref)
     }
 
     private fun extractMerchant(t: String): String {
-        Regex("""\bat\s+(.+?)\s+on\b""", RegexOption.IGNORE_CASE).find(t)?.let { return cleanMerchant(it.groupValues[1]) }
-        Regex("""عند\s+(.+?)\s+(?:يوم|بتاريخ|في)""").find(t)?.let { return cleanMerchant(it.groupValues[1]) }
-        Regex("""لدى\s+(.+?)\s+(?:يوم|بتاريخ|في|$)""").find(t)?.let { return cleanMerchant(it.groupValues[1]) }
-        Regex("""من\s+(?:حسابك\s+)?(?:إلى|الى)\s+(.+?)\s+(?:يوم|بتاريخ|$)""").find(t)?.let { return cleanMerchant(it.groupValues[1]) }
-        Regex("""(?:to|from)\s+([A-Z][A-Za-z0-9 &\-\.]{2,40})""", RegexOption.IGNORE_CASE).find(t)?.let { return cleanMerchant(it.groupValues[1]) }
+        merchantAtRegex.find(t)?.let { return cleanMerchant(it.groupValues[1]) }
+        merchantIndRegex.find(t)?.let { return cleanMerchant(it.groupValues[1]) }
+        merchantLadaRegex.find(t)?.let { return cleanMerchant(it.groupValues[1]) }
+        merchantTransferRegex.find(t)?.let { return cleanMerchant(it.groupValues[1]) }
+        merchantToFromRegex.find(t)?.let { return cleanMerchant(it.groupValues[1]) }
         // NBE: "تم خصم ... عند التاجر X" أو اسم بعد المبلغ مباشرة
-        Regex("""(?:IPN (?:Inward|Outward)[^\n]{0,80}?)([A-Z][A-Z0-9 \-]{3,30})""").find(t)?.let { return cleanMerchant(it.groupValues[1]) }
+        merchantIpnRegex.find(t)?.let { return cleanMerchant(it.groupValues[1]) }
         return "غير معروف"
     }
 
     private fun cleanMerchant(s: String): String {
         var m = s.trim().trimEnd('.', ',', ';').trim()
         // قص أي ذيل فيه تاريخ/وقت/مبلغ
-        m = m.split(Regex("""\s+on\s+|\s+يوم\s+|\s+بتاريخ\s+""")).first().trim()
+        m = m.split(merchantTailRegex).first().trim()
         return if (m.length > 40) m.substring(0, 40).trim() else m.ifBlank { "غير معروف" }
     }
 
     private fun extractDate(t: String): String {
-        Regex("""(\d{1,2})/(\d{1,2})/(\d{2,4})""").find(t)?.let {
+        slashDateRegex.find(t)?.let {
             val (d, m, yRaw) = it.destructured
             val y = if (yRaw.length == 2) "20$yRaw" else yRaw
             return runCatching { LocalDate.of(y.toInt(), m.toInt(), d.toInt()).format(dateFmt) }.getOrNull()
                 ?: LocalDate.now().format(dateFmt)
         }
-        Regex("""(\d{1,2})-(\d{1,2})-(\d{2,4})""").find(t)?.let {
+        dashDateRegex.find(t)?.let {
             val (d, m, yRaw) = it.destructured
             val y = if (yRaw.length == 2) "20$yRaw" else yRaw
             return runCatching { LocalDate.of(y.toInt(), m.toInt(), d.toInt()).format(dateFmt) }.getOrNull()
                 ?: LocalDate.now().format(dateFmt)
         }
-        for ((name, mo) in arabicMonths) {
-            Regex("""(\d{1,2})\s+$name\s+(\d{4})""").find(t)?.let {
+        for ((mo, regex) in arabicMonthRegexes) {
+            regex.find(t)?.let {
                 val (d, y) = it.destructured
                 return runCatching { LocalDate.of(y.toInt(), mo, d.toInt()).format(dateFmt) }.getOrNull()
                     ?: LocalDate.now().format(dateFmt)
             }
         }
-        Regex("""(\d{4})-(\d{2})-(\d{2})""").find(t)?.let {
+        isoDateRegex.find(t)?.let {
             return runCatching { LocalDate.parse(it.value).format(dateFmt) }.getOrNull()
                 ?: LocalDate.now().format(dateFmt)
         }
@@ -121,7 +166,7 @@ object SmsParser {
 
     /** قسّم النص الملصوق إلى رسائل: سطر فارغ يفصل رسالتين، وإلا كل سطر رسالة. */
     fun splitMessages(text: String): List<String> {
-        val blocks = text.split(Regex("""\n\s*\n""")).map { it.trim() }.filter { it.isNotBlank() }
+        val blocks = text.split(blankLineRegex).map { it.trim() }.filter { it.isNotBlank() }
         if (blocks.size > 1) return blocks
         return text.lines().map { it.trim() }.filter { it.isNotBlank() }
     }
@@ -129,15 +174,24 @@ object SmsParser {
 
 class Repository(private val dao: ExpenseDao) {
     fun accounts() = dao.accounts()
-    fun allExpensesFlow() = dao.allExpensesFlow()
+    fun accountTotalsFlow() = dao.accountTotalsFlow()
     fun expenses(accountId: Long) = dao.expensesForAccount(accountId)
     fun budgets(accountId: Long) = dao.budgetsForAccount(accountId)
     fun subscriptions(accountId: Long) = dao.subscriptionsForAccount(accountId)
     fun installments(accountId: Long) = dao.installmentsForAccount(accountId)
+    fun merchantRules() = dao.merchantRulesFlow()
+    fun usedCategories(accountId: Long) = dao.usedCategoriesFlow(accountId)
+    fun monthTotalsFlow(accountId: Long, monthPrefix: String) = dao.monthTotalsFlow(accountId, monthPrefix)
+    fun rangeTotalsFlow(accountId: Long, from: String, to: String) = dao.rangeTotalsFlow(accountId, from, to)
+    fun dailyOutFlow(accountId: Long, from: String) = dao.dailyOutFlow(accountId, from)
+    fun categoryMonthFlow(accountId: Long, monthPrefix: String) = dao.categoryMonthFlow(accountId, monthPrefix)
+    fun subscriptionCandidates(accountId: Long) = dao.subscriptionCandidatesFlow(accountId)
 
     suspend fun addExpense(expense: Expense) = dao.insertExpense(expense)
     suspend fun updateExpense(expense: Expense) = dao.updateExpense(expense)
     suspend fun deleteExpense(expense: Expense) = dao.deleteExpense(expense)
+    /** استرجاع حركة محذوفة بنفس الـ id بالضبط (Undo). */
+    suspend fun restoreExpense(expense: Expense) = dao.insertExpense(expense)
     suspend fun updateAccount(a: Account) = dao.updateAccount(a)
     suspend fun upsertBudget(budget: Budget) = dao.upsertBudget(budget)
     suspend fun deleteBudget(budget: Budget) = dao.deleteBudget(budget)
@@ -148,46 +202,75 @@ class Repository(private val dao: ExpenseDao) {
     suspend fun updateInstallment(i: Installment) = dao.updateInstallment(i)
     suspend fun deleteInstallment(i: Installment) = dao.deleteInstallment(i)
 
-    suspend fun importSmsBatch(text: String, fallbackAccountId: Long): List<SmsImportResult> {
-        val accounts = listOfNotNull(
-            dao.accountById(SeedData.CIB_ACCOUNT_ID),
-            dao.accountById(SeedData.CREDIT_CARD_ID),
-            dao.accountById(SeedData.NBE_ACCOUNT_ID)
+    /** دفع قسط: زيادة ذرّية في SQL مع حارس totalMonths — الدوس مرتين مبيعدّيش الحد. */
+    suspend fun markInstallmentPaid(id: Long): Boolean = dao.incrementInstallmentPaid(id) > 0
+
+    /** حفظ تصحيح تصنيف: التاجر ده دايمًا في التصنيف ده بعد كده. */
+    suspend fun learnCategory(merchant: String, category: String) {
+        val key = canonicalMerchantKey(merchant)
+        if (key.isBlank() || category.isBlank()) return
+        dao.upsertMerchantRule(
+            MerchantRule(merchantKey = key, category = category, updatedAt = System.currentTimeMillis())
         )
-        val results = mutableListOf<SmsImportResult>()
-        for (raw in SmsParser.splitMessages(text)) {
-            val parsed = SmsParser.parse(raw)
-            if (parsed == null) { results += SmsImportResult.Unparsed(raw.take(120)); continue }
-            val accountId = SmsParser.resolveAccountId(parsed, accounts)
-            if (accountId == null) { results += SmsImportResult.UnknownCard(parsed.last4); continue }
-            val dup = if (parsed.reference.isNotBlank() && dao.countDuplicateByRef(accountId, parsed.reference) > 0) true
-                else dao.countDuplicate(accountId, parsed.amount, parsed.date, parsed.merchant) > 0
-            if (dup) { results += SmsImportResult.Duplicate(parsed.merchant, parsed.amount, parsed.date); continue }
-            val expense = Expense(
-                accountId = accountId, amount = parsed.amount,
-                direction = parsed.direction,
-                category = if (parsed.direction == "in") guessIncomeCategory(parsed.merchant) else guessCategory(parsed.merchant),
-                note = parsed.merchant, date = parsed.date, time = parsed.time,
-                reference = parsed.reference
-            )
-            dao.insertExpense(expense)
-            results += SmsImportResult.Added(expense)
-        }
-        return results
     }
 
-    /** تصنيف حسب التاجر — نفس قواعد نسخة الويب. */
-    fun guessCategory(merchant: String): String {
+    /**
+     * استيراد دفعة SMS: تحليل وفحص تكرار في خيط خلفية، والإدخال كله في معاملة واحدة.
+     * فحص التكرار: بالمرجع لو موجود، ولو المرجع مش موجود في قاعدة البيانات
+     * نكمل لفحص المبلغ+التاريخ+التاجر (مش بنتخطاه).
+     */
+    suspend fun importSmsBatch(text: String, fallbackAccountId: Long): List<SmsImportResult> =
+        withContext(Dispatchers.Default) {
+            val accounts = dao.accountsList()
+            val learned = dao.allMerchantRules().associate { it.merchantKey to it.category }
+            val results = mutableListOf<SmsImportResult>()
+            val toInsert = mutableListOf<Expense>()
+            // مفاتيح داخل الدفعة نفسها عشان رسالة مكررة في نفس اللصقة متدخلش مرتين
+            val batchRefs = mutableSetOf<String>()
+            val batchKeys = mutableSetOf<String>()
+            for (raw in SmsParser.splitMessages(text)) {
+                val parsed = SmsParser.parse(raw)
+                if (parsed == null) { results += SmsImportResult.Unparsed(raw.take(120)); continue }
+                val accountId = SmsParser.resolveAccountId(parsed, accounts)
+                if (accountId == null) { results += SmsImportResult.UnknownCard(parsed.last4); continue }
+                val refKey = "$accountId|${parsed.reference}"
+                val dupKey = "$accountId|${parsed.amount}|${parsed.date}|${parsed.merchant}"
+                val dupByRef = parsed.reference.isNotBlank() &&
+                    (refKey in batchRefs || dao.countDuplicateByRef(accountId, parsed.reference) > 0)
+                val dup = dupByRef || dupKey in batchKeys ||
+                    dao.countDuplicate(accountId, parsed.amount, parsed.date, parsed.merchant) > 0
+                if (dup) { results += SmsImportResult.Duplicate(parsed.merchant, parsed.amount, parsed.date); continue }
+                val expense = Expense(
+                    accountId = accountId, amount = parsed.amount,
+                    direction = parsed.direction,
+                    category = if (parsed.direction == "in") guessIncomeCategory(parsed.merchant)
+                        else guessCategory(parsed.merchant, learned),
+                    note = parsed.merchant, date = parsed.date, time = parsed.time,
+                    reference = parsed.reference
+                )
+                toInsert += expense
+                if (parsed.reference.isNotBlank()) batchRefs += refKey
+                batchKeys += dupKey
+                results += SmsImportResult.Added(expense)
+            }
+            dao.insertSmsBatch(toInsert)
+            results
+        }
+
+    /** تصنيف حسب التاجر — القواعد المتعلَّمة أولًا، بعدين قواعد الكلمات. */
+    fun guessCategory(merchant: String, learned: Map<String, String> = emptyMap()): String {
+        learned[canonicalMerchantKey(merchant)]?.let { return it }
         val m = merchant.uppercase()
         return when {
             "UBER" in m || "SWVL" in m || "CAREEM" in m || "DIDI" in m || "INDRIVE" in m -> "مواصلات"
             "FAWRY" in m || "فوري" in merchant -> "فواتير"
-            "AMAZON" in m || "NOON" in m || "JUMIA" in m -> "تسوق"
+            "AMAZON" in m || "NOON" in m || "JUMIA" in m || "أمازون" in merchant -> "تسوق"
             "GOOGLE" in m || "NETFLIX" in m || "SPOTIFY" in m || "SHAHID" in m || "APPLE" in m -> "اشتراكات"
             "BEANOS" in m || "BUTLERS" in m || "KFC" in m || "MCDONALD" in m || "STARBUCKS" in m ||
                 "CARREFOUR" in m || "SPINNEYS" in m || "HYPER" in m || "KAZYON" in m || "BIM" in m ||
                 "TALABAT" in m || "ELMENUS" in m -> "أكل وشرب"
-            "VODAFONE" in m || "ORANGE" in m || "ETISALAT" in m || "WE " in m -> "فواتير"
+            "VODAFONE" in m || "ORANGE" in m || "ETISALAT" in m ||
+                Regex("""\bWE\b""").containsMatchIn(m) -> "فواتير"
             else -> "أخرى"
         }
     }
@@ -202,16 +285,20 @@ class Repository(private val dao: ExpenseDao) {
     }
 
     suspend fun monthSummary(accountId: Long, month: YearMonth): MonthSummary {
-        val list = dao.expensesForMonth(accountId, month.toString())
-        val out = list.filter { it.direction == "out" }.sumOf { it.amount }
-        val inn = list.filter { it.direction == "in" }.sumOf { it.amount }
-        val top = list.filter { it.direction == "out" }
-            .groupBy { it.category }.maxByOrNull { it.value.sumOf { e -> e.amount } }
-        return MonthSummary(out, inn, inn - out, list.size, top?.key, top?.value?.sumOf { it.amount } ?: 0.0)
+        val totals = dao.monthTotals(accountId, month.toString())
+        val top = dao.categoryMonth(accountId, month.toString()).firstOrNull()
+        return MonthSummary(
+            totalOut = totals.outTotal, totalIn = totals.inTotal,
+            net = totals.inTotal - totals.outTotal, count = totals.count,
+            topCategory = top?.category, topCategoryAmount = top?.total ?: 0L
+        )
     }
 
     suspend fun compareMonths(accountId: Long, a: YearMonth, b: YearMonth): Pair<MonthSummary, MonthSummary> =
         monthSummary(accountId, a) to monthSummary(accountId, b)
+
+    suspend fun categoryMonth(accountId: Long, month: YearMonth): List<CategorySpendRow> =
+        dao.categoryMonth(accountId, month.toString())
 
     fun nextInstallmentDate(i: Installment): String {
         val first = runCatching { LocalDate.parse(i.firstInstallmentDate, DateTimeFormatter.ISO_DATE) }.getOrNull()
@@ -224,32 +311,35 @@ class Repository(private val dao: ExpenseDao) {
         return !next.isBefore(today) && next <= today.plusDays(7)
     }
 
-    /** اكتشاف اشتراكات محتملة: نفس التاجر+المبلغ في شهرين مختلفين على الأقل، وغير متتبَّعة بعد. */
-    suspend fun detectSubscriptions(accountId: Long): List<SubscriptionSuggestion> {
-        val all = dao.allExpenses().filter { it.accountId == accountId && it.direction == "out" }
-        val tracked = dao.allSubscriptions().filter { it.accountId == accountId }
-            .map { it.name.trim().lowercase() to it.amount }.toSet()
-        return all.groupBy { it.note.trim().lowercase() to it.amount }
-            .mapNotNull { (key, list) ->
-                val months = list.map { it.date.substring(0, 7) }.distinct()
+    /**
+     * تجميع مرشحي الاشتراكات (من استعلام SQL) لاقتراحات: نفس التاجر+المبلغ
+     * في شهرين مختلفين على الأقل، وغير متتبَّعة بعد. تواريخ قصيرة/تالفة متعملش crash.
+     */
+    fun subscriptionSuggestions(
+        candidates: List<SubscriptionCandidateRow>,
+        tracked: List<Subscription>
+    ): List<SubscriptionSuggestion> {
+        val trackedKeys = tracked.map { canonicalMerchantKey(it.name) to it.amount }.toSet()
+        return candidates
+            .filter { it.month.length >= 7 }
+            .groupBy { canonicalMerchantKey(it.note) to it.amount }
+            .mapNotNull { (key, rows) ->
+                val months = rows.map { it.month }.distinct().sorted()
                 if (months.size < 2) return@mapNotNull null
-                val name = list.first().note.trim()
-                if (tracked.any { it.first == name.lowercase() && it.second == key.second }) return@mapNotNull null
-                SubscriptionSuggestion(name, key.second, months.sorted())
+                if (key in trackedKeys) return@mapNotNull null
+                SubscriptionSuggestion(rows.first().note.trim(), key.second, months)
             }
             .sortedByDescending { it.months.size }
     }
 
     // ---------- JSON export / import ----------
-    suspend fun exportJson(): String {
-        val accounts = listOfNotNull(
-            dao.accountById(SeedData.CIB_ACCOUNT_ID),
-            dao.accountById(SeedData.CREDIT_CARD_ID),
-            dao.accountById(SeedData.NBE_ACCOUNT_ID)
-        )
+    /** تصدير v2: المبالغ قروش صحيحة. الاستيراد بيقبل v1 (جنيه عشري) وv2. */
+    suspend fun exportJson(): String = withContext(Dispatchers.Default) {
+        val accounts = dao.accountsList()
         val root = JSONObject()
         root.put("app", "expense-tracker")
-        root.put("version", 1)
+        root.put("version", 2)
+        root.put("amountUnit", "piasters")
         val accArr = JSONArray()
         for (a in accounts) {
             accArr.put(JSONObject().apply {
@@ -260,14 +350,13 @@ class Repository(private val dao: ExpenseDao) {
             })
         }
         root.put("accounts", accArr)
-        fun expArr(list: List<Expense>) = JSONArray().apply {
-            for (e in list) put(JSONObject().apply {
+        root.put("expenses", JSONArray().apply {
+            for (e in dao.allExpenses()) put(JSONObject().apply {
                 put("id", e.id); put("accountId", e.accountId); put("amount", e.amount)
                 put("direction", e.direction); put("category", e.category); put("note", e.note)
                 put("date", e.date); put("time", e.time); put("reference", e.reference)
             })
-        }
-        root.put("expenses", expArr(dao.allExpenses()))
+        })
         root.put("budgets", JSONArray().apply {
             for (b in dao.allBudgets()) put(JSONObject().apply {
                 put("accountId", b.accountId); put("category", b.category); put("monthlyLimit", b.monthlyLimit)
@@ -287,67 +376,101 @@ class Repository(private val dao: ExpenseDao) {
                 put("note", i.note)
             })
         })
-        return root.toString(2)
+        root.put("merchantRules", JSONArray().apply {
+            for (r in dao.allMerchantRules()) put(JSONObject().apply {
+                put("merchantKey", r.merchantKey); put("category", r.category)
+            })
+        })
+        root.toString(2)
     }
 
-    /** يستبدل كل البيانات المحلية بمحتوى ملف JSON. يرجع true عند النجاح. */
-    suspend fun importJson(json: String): Boolean {
-        return try {
+    /**
+     * استبدال كل البيانات بمحتوى JSON: التحليل والتحقق بالكامل الأول،
+     * وبعدين الاستبدال في معاملة واحدة — ملف تالف ميمسش البيانات الحالية.
+     * يقبل v1 (مبالغ جنيه عشرية) وv2 (قروش).
+     */
+    suspend fun importJson(json: String): Boolean = withContext(Dispatchers.Default) {
+        try {
             val root = JSONObject(json)
-            if (root.optString("app") != "expense-tracker") return false
-            dao.deleteAllExpenses(); dao.deleteAllBudgets()
-            dao.deleteAllSubscriptions(); dao.deleteAllInstallments()
-            // أرصدة افتتاحية من الملف
+            if (root.optString("app") != "expense-tracker") return@withContext false
+            val version = root.optInt("version", 1)
+            fun money(o: JSONObject, field: String): Long =
+                if (version >= 2) o.optLong(field, 0L) else egpToPiasters(o.optDouble(field, 0.0))
+
+            val openingBalances = mutableMapOf<Long, Long>()
             root.optJSONArray("accounts")?.let { arr ->
                 for (i in 0 until arr.length()) {
                     val o = arr.getJSONObject(i)
                     val id = o.optLong("id", -1)
-                    if (id <= 0) continue
-                    dao.accountById(id)?.let { acc ->
-                        dao.updateAccount(acc.copy(openingBalance = o.optDouble("openingBalance", acc.openingBalance)))
-                    }
+                    if (id > 0 && o.has("openingBalance")) openingBalances[id] = money(o, "openingBalance")
                 }
             }
+            val expenses = mutableListOf<Expense>()
             root.optJSONArray("expenses")?.let { arr ->
                 for (i in 0 until arr.length()) {
                     val o = arr.getJSONObject(i)
-                    dao.insertExpense(Expense(
-                        accountId = o.optLong("accountId"), amount = o.optDouble("amount"),
-                        direction = o.optString("direction", "out"),
+                    val accountId = o.optLong("accountId", -1)
+                    require(accountId > 0) { "expense without accountId" }
+                    expenses += Expense(
+                        accountId = accountId, amount = money(o, "amount"),
+                        direction = o.optString("direction", "out").let { if (it == "in") "in" else "out" },
                         category = o.optString("category", "أخرى"),
-                        note = o.optString("note", ""), date = o.optString("date", LocalDate.now().toString()),
+                        note = o.optString("note", ""),
+                        date = o.optString("date", LocalDate.now().toString()),
                         time = o.optString("time", ""), reference = o.optString("reference", "")
-                    ))
+                    )
                 }
             }
+            val budgets = mutableListOf<Budget>()
             root.optJSONArray("budgets")?.let { arr ->
                 for (i in 0 until arr.length()) {
                     val o = arr.getJSONObject(i)
-                    dao.upsertBudget(Budget(accountId = o.optLong("accountId"), category = o.optString("category"), monthlyLimit = o.optDouble("monthlyLimit")))
+                    budgets += Budget(
+                        accountId = o.optLong("accountId"),
+                        category = o.optString("category"),
+                        monthlyLimit = money(o, "monthlyLimit")
+                    )
                 }
             }
+            val subscriptions = mutableListOf<Subscription>()
             root.optJSONArray("subscriptions")?.let { arr ->
                 for (i in 0 until arr.length()) {
                     val o = arr.getJSONObject(i)
-                    dao.insertSubscription(Subscription(
+                    subscriptions += Subscription(
                         accountId = o.optLong("accountId"), name = o.optString("name"),
-                        amount = o.optDouble("amount"), cycle = o.optString("cycle", "monthly"),
+                        amount = money(o, "amount"), cycle = o.optString("cycle", "monthly"),
                         nextRenewalDate = o.optString("nextRenewalDate", LocalDate.now().toString())
-                    ))
+                    )
                 }
             }
+            val installments = mutableListOf<Installment>()
             root.optJSONArray("installments")?.let { arr ->
                 for (i in 0 until arr.length()) {
                     val o = arr.getJSONObject(i)
-                    dao.insertInstallment(Installment(
+                    val totalMonths = o.optInt("totalMonths")
+                    installments += Installment(
                         accountId = o.optLong("accountId", SeedData.CREDIT_CARD_ID),
-                        itemName = o.optString("itemName"), monthlyAmount = o.optDouble("monthlyAmount"),
-                        totalMonths = o.optInt("totalMonths"), monthsPaid = o.optInt("monthsPaid"),
+                        itemName = o.optString("itemName"), monthlyAmount = money(o, "monthlyAmount"),
+                        totalMonths = totalMonths,
+                        monthsPaid = o.optInt("monthsPaid").coerceIn(0, totalMonths.coerceAtLeast(0)),
                         firstInstallmentDate = o.optString("firstInstallmentDate", LocalDate.now().toString()),
                         note = o.optString("note", "")
-                    ))
+                    )
                 }
             }
+            val rules = mutableListOf<MerchantRule>()
+            root.optJSONArray("merchantRules")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    val key = o.optString("merchantKey")
+                    val cat = o.optString("category")
+                    if (key.isNotBlank() && cat.isNotBlank()) {
+                        rules += MerchantRule(merchantKey = key, category = cat, updatedAt = System.currentTimeMillis())
+                    }
+                }
+            }
+            // كل حاجة اتحللت واتحقق منها — دلوقتي بس نستبدل، في معاملة واحدة.
+            dao.replaceAllData(openingBalances, expenses, budgets, subscriptions, installments, rules)
             true
         } catch (_: Exception) {
             false
@@ -356,10 +479,10 @@ class Repository(private val dao: ExpenseDao) {
 }
 
 data class MonthSummary(
-    val totalOut: Double,
-    val totalIn: Double,
-    val net: Double, // دخل − صرف
+    val totalOut: Long,
+    val totalIn: Long,
+    val net: Long, // دخل − صرف (قروش)
     val count: Int,
     val topCategory: String?,
-    val topCategoryAmount: Double
+    val topCategoryAmount: Long
 )
