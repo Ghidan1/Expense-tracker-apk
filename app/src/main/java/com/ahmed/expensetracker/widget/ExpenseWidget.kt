@@ -109,7 +109,7 @@ class ExpenseWidget : GlanceAppWidget() {
         Column(
             modifier = GlanceModifier
                 .fillMaxSize()
-                .background(Color(0xFF0D120E))
+                .background(Color(0xFF0D120E), Color(0xFF0D120E))
                 .cornerRadius(20.dp)
                 .clickable(actionStartActivity<MainActivity>())
                 .padding(horizontal = 16.dp, vertical = 12.dp),
