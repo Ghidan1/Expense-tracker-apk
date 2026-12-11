@@ -4,8 +4,8 @@
         android:shortcutId="add_expense"
         android:enabled="true"
         android:icon="@mipmap/ic_launcher"
-        android:shortcutShortLabel="إضافة مصروف"
-        android:shortcutLongLabel="إضافة مصروف">
+        android:shortcutShortLabel="@string/shortcut_add_expense"
+        android:shortcutLongLabel="@string/shortcut_add_expense">
         <intent
             android:action="android.intent.action.VIEW"
             android:targetPackage="com.ahmed.expensetracker"

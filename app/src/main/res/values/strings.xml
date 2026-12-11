@@ -16,4 +16,6 @@
     <string name="mark_paid">دفعت قسط الشهر ده</string>
     <string name="paste_sms">الصق رسائل CIB SMS هنا (رسالة في كل سطر)</string>
     <string name="import_label">استيراد</string>
+    <string name="shortcut_add_expense">إضافة مصروف</string>
+    <string name="widget_description">رصيد CIB والمصروف على الكريديت والقسط الجاي</string>
 </resources>

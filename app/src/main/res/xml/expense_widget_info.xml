@@ -6,5 +6,5 @@
     android:targetCellHeight="2"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen"
-    android:description="رصيد CIB والمصروف على الكريديت والقسط الجاي"
+    android:description="@string/widget_description"
     android:updatePeriodMillis="1800000" />
