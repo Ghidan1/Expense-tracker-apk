@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">متتبع المصاريف</string>
+    <string name="app_name">WalletWise</string>
     <string name="accounts">الحسابات</string>
     <string name="expenses">المصاريف</string>
     <string name="installments">الأقساط</string>

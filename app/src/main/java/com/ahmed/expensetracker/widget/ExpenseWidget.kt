@@ -117,7 +117,7 @@ class ExpenseWidget : GlanceAppWidget() {
             horizontalAlignment = Alignment.Horizontal.Start,
         ) {
             Text(
-                text = "متتبع المصاريف",
+                text = "WalletWise",
                 style = TextStyle(
                     color = ColorProvider(Color(0xFF2ECC8F)),
                     fontSize = 15.sp,

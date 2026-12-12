@@ -222,7 +222,7 @@ fun ExpenseTrackerApp(vm: ExpenseTrackerViewModel, openAddInitially: Boolean = f
                                     Icon(Icons.Default.Menu, contentDescription = "الحسابات")
                                 }
                                 Column(Modifier.weight(1f)) {
-                                    Text("متتبع المصاريف", fontWeight = FontWeight.Bold, fontSize = 22.sp)
+                                    Text("WalletWise", fontWeight = FontWeight.Bold, fontSize = 22.sp)
                                     Text(arabicDate(today), color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f))
                                 }
                                 OutlinedButton(onClick = {
