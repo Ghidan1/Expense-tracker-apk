@@ -19,10 +19,12 @@ import com.ahmed.expensetracker.work.InstallmentReminderWorker
 class MainActivity : ComponentActivity() {
 
     private val openAdd = mutableStateOf(false)
+    private val sharedText = mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         openAdd.value = wantsAdd(intent)
+        sharedText.value = sharedTextOf(intent)
 
         // نسخ احتياطي أسبوعي تلقائي لذاكرة التطبيق الداخلية
         BackupWorker.schedule(this)
@@ -41,7 +43,14 @@ class MainActivity : ComponentActivity() {
         })[ExpenseTrackerViewModel::class.java]
 
         setContent {
-            Surface { ExpenseTrackerApp(vm, openAddInitially = openAdd.value) }
+            Surface {
+                ExpenseTrackerApp(
+                    vm,
+                    openAddInitially = openAdd.value,
+                    sharedText = sharedText.value,
+                    onSharedTextConsumed = { sharedText.value = null }
+                )
+            }
         }
     }
 
@@ -49,6 +58,14 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         if (wantsAdd(intent)) openAdd.value = true
+        sharedTextOf(intent)?.let { sharedText.value = it }
+    }
+
+    /** نص مشارك من تطبيق الرسايل (ACTION_SEND) — بيفتح "إضافة من رسالة" جاهز. */
+    private fun sharedTextOf(intent: Intent?): String? {
+        if (intent?.action != Intent.ACTION_SEND) return null
+        if (intent.type?.startsWith("text/") != true) return null
+        return intent.getStringExtra(Intent.EXTRA_TEXT)?.takeIf { it.isNotBlank() }
     }
 
     /** اختصار اللانشر بيبعت extra نصي "true" (مش boolean). */

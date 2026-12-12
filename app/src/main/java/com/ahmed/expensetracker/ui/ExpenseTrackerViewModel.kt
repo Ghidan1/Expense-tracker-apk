@@ -10,6 +10,8 @@ import com.ahmed.expensetracker.data.MonthSummary
 import com.ahmed.expensetracker.data.Repository
 import com.ahmed.expensetracker.data.SeedData
 import com.ahmed.expensetracker.data.SmsImportResult
+import com.ahmed.expensetracker.data.SmsPreviewRow
+import com.ahmed.expensetracker.data.SmsSaveResult
 import com.ahmed.expensetracker.data.Subscription
 import com.ahmed.expensetracker.data.SubscriptionSuggestion
 import kotlinx.coroutines.Dispatchers
@@ -150,6 +152,20 @@ class ExpenseTrackerViewModel(private val repo: Repository) : ViewModel() {
     private val _homeTab = MutableStateFlow(HomeTab.EXPENSES)
     val homeTab: StateFlow<HomeTab> = _homeTab
 
+    init {
+        // لو الحساب المختار اتحذف أو الاستيراد بدّل الحسابات، ننقل الاختيار
+        // لأول حساب موجود بدل ما الشاشة تفضل مربوطة بـ id مش موجود.
+        viewModelScope.launch {
+            accounts.collect { list ->
+                if (list.isNotEmpty() && list.none { it.id == _selectedAccountId.value }) {
+                    _selectedAccountId.value = list.first().id
+                    if (!list.first().isCredit) _homeTab.value = HomeTab.EXPENSES
+                }
+            }
+        }
+    }
+
+
     private val _importResult = MutableStateFlow<List<SmsImportResult>?>(null)
     val importResult: StateFlow<List<SmsImportResult>?> = _importResult
 
@@ -206,8 +222,8 @@ class ExpenseTrackerViewModel(private val repo: Repository) : ViewModel() {
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    /** أقساط الكريديت دايمًا (للتوقّع على الرئيسية) بغض النظر عن الحساب المختار. */
-    val creditInstallments: StateFlow<List<Installment>> = repo.installments(SeedData.CREDIT_CARD_ID)
+    /** أقساط كل حسابات الكريديت دايمًا (للتوقّع على الرئيسية) بغض النظر عن الحساب المختار. */
+    val creditInstallments: StateFlow<List<Installment>> = repo.creditInstallments()
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -360,8 +376,49 @@ class ExpenseTrackerViewModel(private val repo: Repository) : ViewModel() {
 
     fun selectAccount(id: Long) {
         _selectedAccountId.value = id
-        // الأقساط تظهر فقط مع كريديت 7900؛ التبديل لأي حساب آخر يرجّع لعرض المصاريف
-        if (id != SeedData.CREDIT_CARD_ID) _homeTab.value = HomeTab.EXPENSES
+        // الأقساط تظهر فقط مع حسابات الكريديت؛ التبديل لحساب خصم يرجّع لعرض المصاريف
+        val account = accounts.value.firstOrNull { it.id == id }
+        if (account != null && !account.isCredit) _homeTab.value = HomeTab.EXPENSES
+    }
+
+    // ---------- إدارة الحسابات ----------
+
+    fun addAccount(
+        name: String, bank: String, kind: String,
+        last4: String, linkedCardLast4: String?, openingBalance: Long,
+        onDone: (Account) -> Unit
+    ) {
+        viewModelScope.launch {
+            val account = repo.addAccount(name, bank, kind, last4, linkedCardLast4, openingBalance)
+            selectAccount(account.id)
+            onDone(account)
+        }
+    }
+
+    fun editAccount(account: Account, onDone: () -> Unit) {
+        viewModelScope.launch {
+            repo.updateAccount(
+                if (account.isCredit) account.copy(openingBalance = 0L) else account
+            )
+            // لو النوع اتغيّر من كريديت لخصم وإحنا على تبويب الأقساط، ارجع للمصاريف
+            if (_selectedAccountId.value == account.id && !account.isCredit) {
+                _homeTab.value = HomeTab.EXPENSES
+            }
+            onDone()
+        }
+    }
+
+    /** حذف حساب بكل بياناته؛ onDone(false) لو ده آخر حساب ومينفعش يتحذف. */
+    fun deleteAccount(account: Account, onDone: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val wasSelected = _selectedAccountId.value == account.id
+            val ok = repo.deleteAccount(account.id)
+            if (ok && wasSelected) {
+                // الاختيار بينتقل لأول حساب فاضل (مراقب الحسابات بيأكد ده كمان)
+                accounts.value.firstOrNull { it.id != account.id }?.let { selectAccount(it.id) }
+            }
+            onDone(ok)
+        }
     }
 
     suspend fun compareMonths(a: YearMonth, b: YearMonth): Triple<MonthSummary, MonthSummary, Map<String, Pair<Long, Long>>> =
@@ -446,6 +503,24 @@ class ExpenseTrackerViewModel(private val repo: Repository) : ViewModel() {
 
     fun deleteInstallment(installment: Installment) {
         viewModelScope.launch { repo.deleteInstallment(installment) }
+    }
+
+    private val _smsPreview = MutableStateFlow<List<SmsPreviewRow>?>(null)
+    val smsPreview: StateFlow<List<SmsPreviewRow>?> = _smsPreview
+
+    fun clearSmsPreview() { _smsPreview.value = null }
+
+    fun previewSms(text: String) {
+        viewModelScope.launch(Dispatchers.Default) {
+            _smsPreview.value = repo.previewSms(text)
+        }
+    }
+
+    fun saveSmsPreview(expenses: List<Expense>, onDone: (SmsSaveResult) -> Unit) {
+        viewModelScope.launch(Dispatchers.Default) {
+            val result = repo.saveSmsPreview(expenses)
+            withContext(Dispatchers.Main) { onDone(result) }
+        }
     }
 
     fun importSms(text: String) {

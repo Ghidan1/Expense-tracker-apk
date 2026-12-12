@@ -40,6 +40,79 @@ interface ExpenseDao {
     @Update
     suspend fun updateAccount(account: Account)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAccounts(accounts: List<Account>)
+
+    @Query("DELETE FROM accounts")
+    suspend fun deleteAllAccounts()
+
+    @Query("SELECT COUNT(*) FROM accounts")
+    suspend fun countAccounts(): Int
+
+    @Query("SELECT MAX(id) FROM accounts")
+    suspend fun maxAccountId(): Long?
+
+    @Query("DELETE FROM accounts WHERE id = :id")
+    suspend fun deleteAccountById(id: Long)
+
+    @Query("DELETE FROM expenses WHERE accountId = :accountId")
+    suspend fun deleteExpensesForAccount(accountId: Long)
+
+    @Query("DELETE FROM budgets WHERE accountId = :accountId")
+    suspend fun deleteBudgetsForAccount(accountId: Long)
+
+    @Query("DELETE FROM subscriptions WHERE accountId = :accountId")
+    suspend fun deleteSubscriptionsForAccount(accountId: Long)
+
+    @Query("DELETE FROM installments WHERE accountId = :accountId")
+    suspend fun deleteInstallmentsForAccount(accountId: Long)
+
+    /** أقساط كل حسابات الكريديت (للتوقّع) — مش مربوطة بحساب بعينه. */
+    @Query(
+        "SELECT i.* FROM installments i JOIN accounts a ON i.accountId = a.id " +
+            "WHERE a.kind = 'credit' ORDER BY i.firstInstallmentDate"
+    )
+    fun creditInstallmentsFlow(): Flow<List<Installment>>
+
+    /** تكرار بالمرجع في أي حساب (لمعاينة SMS قبل اختيار الحساب). */
+    @Query("SELECT COUNT(*) FROM expenses WHERE reference != '' AND reference = :ref")
+    suspend fun countDuplicateByRefAny(ref: String): Int
+
+    @Query("SELECT COUNT(*) FROM expenses WHERE amount = :amount AND date = :date AND note = :note")
+    suspend fun countDuplicateAny(amount: Long, date: String, note: String): Int
+
+    /** إنشاء حساب جديد: الـ id = أكبر id موجود + 1، جوه معاملة واحدة. */
+    @Transaction
+    suspend fun createAccount(
+        name: String, bank: String, kind: String,
+        last4: String, linkedCardLast4: String?, openingBalance: Long
+    ): Account {
+        val account = Account(
+            id = (maxAccountId() ?: 0L) + 1L,
+            name = name, bank = bank, kind = kind, last4 = last4,
+            linkedCardLast4 = linkedCardLast4,
+            openingBalance = if (kind == "credit") 0L else openingBalance
+        )
+        insertAccount(account)
+        return account
+    }
+
+    /**
+     * حذف حساب وكل اللي يخصه (حركات/ميزانيات/اشتراكات/أقساط) في معاملة واحدة.
+     * بيرجع false لو ده آخر حساب فاضل — التطبيق لازم يفضل فيه حساب واحد على الأقل.
+     */
+    @Transaction
+    suspend fun deleteAccountCascade(accountId: Long): Boolean {
+        if (countAccounts() <= 1) return false
+        if (accountById(accountId) == null) return false
+        deleteExpensesForAccount(accountId)
+        deleteBudgetsForAccount(accountId)
+        deleteSubscriptionsForAccount(accountId)
+        deleteInstallmentsForAccount(accountId)
+        deleteAccountById(accountId)
+        return true
+    }
+
     @Query("SELECT * FROM expenses WHERE accountId = :accountId ORDER BY date DESC, id DESC")
     fun expensesForAccount(accountId: Long): Flow<List<Expense>>
 
@@ -222,21 +295,22 @@ interface ExpenseDao {
      */
     @Transaction
     suspend fun replaceAllData(
-        openingBalances: Map<Long, Long>,
+        accounts: List<Account>,
         expenses: List<Expense>,
         budgets: List<Budget>,
         subscriptions: List<Subscription>,
         installments: List<Installment>,
         merchantRules: List<MerchantRule>
     ) {
+        // الحسابات نفسها بتستبدل بالكامل — حسابات صاحب الملف بتتنشأ زي ما هي
+        // بنفس الـ ids، فكل الحركات/الأقساط/الميزانيات بتفضل مربوطة صح.
         deleteAllExpenses()
         deleteAllBudgets()
         deleteAllSubscriptions()
         deleteAllInstallments()
         deleteAllMerchantRules()
-        for ((id, balance) in openingBalances) {
-            accountById(id)?.let { updateAccount(it.copy(openingBalance = balance)) }
-        }
+        deleteAllAccounts()
+        if (accounts.isNotEmpty()) insertAccounts(accounts)
         if (expenses.isNotEmpty()) insertExpenses(expenses)
         if (budgets.isNotEmpty()) upsertBudgets(budgets)
         if (subscriptions.isNotEmpty()) insertSubscriptions(subscriptions)

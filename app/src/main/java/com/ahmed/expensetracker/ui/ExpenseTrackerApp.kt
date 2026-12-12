@@ -127,7 +127,12 @@ import androidx.core.content.ContextCompat
 import kotlin.math.roundToLong
 
 @Composable
-fun ExpenseTrackerApp(vm: ExpenseTrackerViewModel, openAddInitially: Boolean = false) {
+fun ExpenseTrackerApp(
+    vm: ExpenseTrackerViewModel,
+    openAddInitially: Boolean = false,
+    sharedText: String? = null,
+    onSharedTextConsumed: () -> Unit = {}
+) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("expense_tracker_prefs", Context.MODE_PRIVATE) }
     val dark by vm.isDarkTheme.collectAsState()
@@ -166,6 +171,18 @@ fun ExpenseTrackerApp(vm: ExpenseTrackerViewModel, openAddInitially: Boolean = f
     var editingExpense by remember { mutableStateOf<Expense?>(null) }
     var deletingExpense by remember { mutableStateOf<Expense?>(null) }
     var showSms by remember { mutableStateOf(false) }
+    var smsInitialText by remember { mutableStateOf("") }
+    var showAddAccount by remember { mutableStateOf(false) }
+    var editingAccount by remember { mutableStateOf<Account?>(null) }
+    var deletingAccount by remember { mutableStateOf<Account?>(null) }
+    // نص مشارك من تطبيق الرسايل: افتح "إضافة من رسالة" جاهز بالمعاينة
+    LaunchedEffect(sharedText) {
+        if (!sharedText.isNullOrBlank()) {
+            smsInitialText = sharedText
+            showSms = true
+            onSharedTextConsumed()
+        }
+    }
     var showBalance by remember { mutableStateOf(false) }
     var showExportImport by remember { mutableStateOf(false) }
 
@@ -194,6 +211,18 @@ fun ExpenseTrackerApp(vm: ExpenseTrackerViewModel, openAddInitially: Boolean = f
                         onSelect = { account ->
                             vm.selectAccount(account.id)
                             scope.launch { drawerState.close() }
+                        },
+                        onAddAccount = {
+                            scope.launch { drawerState.close() }
+                            showAddAccount = true
+                        },
+                        onEditAccount = { account ->
+                            scope.launch { drawerState.close() }
+                            editingAccount = account
+                        },
+                        onDeleteAccount = { account ->
+                            scope.launch { drawerState.close() }
+                            deletingAccount = account
                         }
                     )
                 }
@@ -263,17 +292,26 @@ fun ExpenseTrackerApp(vm: ExpenseTrackerViewModel, openAddInitially: Boolean = f
                             }
                         }
                     }
+                    item(key = "smart-sms") {
+                        Button(
+                            onClick = { smsInitialText = ""; showSms = true },
+                            colors = ButtonDefaults.buttonColors(containerColor = Green),
+                            modifier = Modifier.fillMaxWidth().padding(top = 10.dp)
+                        ) {
+                            Text("📩 إضافة من رسالة", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        }
+                    }
                     // تبويبات
                     item(key = "tabs") {
                         Row(Modifier.padding(top = 8.dp)) {
                             Chip("المصاريف والحركات", tab == HomeTab.EXPENSES) { vm.setHomeTab(HomeTab.EXPENSES) }
-                            if (selected?.id == SeedData.CREDIT_CARD_ID) {
+                            if (selected?.isCredit == true) {
                                 Chip("الأقساط", tab == HomeTab.INSTALLMENTS) { vm.setHomeTab(HomeTab.INSTALLMENTS) }
                             }
                         }
                     }
-                    if (tab == HomeTab.INSTALLMENTS && selected?.id == SeedData.CREDIT_CARD_ID) {
-                        item(key = "installments") { InstallmentsSection(installments, vm, seenKeys) }
+                    if (tab == HomeTab.INSTALLMENTS && selected?.isCredit == true) {
+                        item(key = "installments") { InstallmentsSection(installments, vm, seenKeys, selected) }
                     } else {
                         selected?.let { acc ->
                             val accTotals = totals[acc.id] ?: AccountTotals(0L, 0L)
@@ -290,7 +328,7 @@ fun ExpenseTrackerApp(vm: ExpenseTrackerViewModel, openAddInitially: Boolean = f
                                 MovementsHeader(
                                     vm = vm, usedCats = usedCats,
                                     totalOut = filtered.totalOut, totalIn = filtered.totalIn,
-                                    onSms = { showSms = true },
+                                    onSms = { smsInitialText = ""; showSms = true },
                                     onExportImport = { showExportImport = true }
                                 )
                             }
@@ -348,7 +386,16 @@ fun ExpenseTrackerApp(vm: ExpenseTrackerViewModel, openAddInitially: Boolean = f
                     showAdd = false; editingExpense = null
                 }
             }
-            if (showSms) SmsImportDialog(vm) { showSms = false }
+            if (showSms) SmartSmsDialog(vm, accounts, smsInitialText) {
+                showSms = false; smsInitialText = ""
+            }
+            if (showAddAccount) AccountFormDialog(vm, existing = null) { showAddAccount = false }
+            editingAccount?.let { acc ->
+                AccountFormDialog(vm, existing = acc) { editingAccount = null }
+            }
+            deletingAccount?.let { acc ->
+                DeleteAccountDialog(vm, acc, accounts.size) { deletingAccount = null }
+            }
             if (showBalance && selected != null && !selected.isCredit) {
                 BalanceDialog(account = selected, vm = vm) { showBalance = false }
             }

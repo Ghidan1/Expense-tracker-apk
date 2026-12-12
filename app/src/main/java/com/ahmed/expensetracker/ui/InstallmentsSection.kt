@@ -123,8 +123,9 @@ import androidx.core.content.ContextCompat
 import kotlin.math.roundToLong
 
 @Composable
-fun InstallmentsSection(list: List<Installment>, vm: ExpenseTrackerViewModel, seenKeys: MutableSet<Any>) {
-    val creditList = list.filter { it.accountId == SeedData.CREDIT_CARD_ID }
+fun InstallmentsSection(list: List<Installment>, vm: ExpenseTrackerViewModel, seenKeys: MutableSet<Any>, account: Account) {
+    // القائمة جاية من حساب الكريديت المختار أصلًا — أي حساب كريديت، مش واحد بعينه
+    val creditList = list.filter { it.accountId == account.id }
     var showForm by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Installment?>(null) }
     var deleting by remember { mutableStateOf<Installment?>(null) }
@@ -137,7 +138,7 @@ fun InstallmentsSection(list: List<Installment>, vm: ExpenseTrackerViewModel, se
     val done = remember(creditList) { creditList.count { it.isDone } }
     val pct = if (totalAll > 0) totalPaid.toDouble() / totalAll.toDouble() else 0.0
 
-    SectionTitle("الأقساط — كريديت •••• 7900")
+    SectionTitle("الأقساط — ${accountDisplayName(account)} •••• ${account.last4}")
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         StatMini("مجموع القسط الشهري", egp(totalMonthly), Modifier.weight(1f))
         StatMini("إجمالي المتبقي", egp(totalRemaining), Modifier.weight(1f))
@@ -195,7 +196,7 @@ fun InstallmentsSection(list: List<Installment>, vm: ExpenseTrackerViewModel, se
         }
         }
     }
-    if (showForm) InstallmentDialog(vm = vm, existing = editing) { showForm = false; editing = null }
+    if (showForm) InstallmentDialog(vm = vm, existing = editing, accountId = account.id) { showForm = false; editing = null }
     deleting?.let { inst ->
         AlertDialog(
             onDismissRequest = { deleting = null },
@@ -208,7 +209,7 @@ fun InstallmentsSection(list: List<Installment>, vm: ExpenseTrackerViewModel, se
 }
 
 @Composable
-fun InstallmentDialog(vm: ExpenseTrackerViewModel, existing: Installment?, onClose: () -> Unit) {
+fun InstallmentDialog(vm: ExpenseTrackerViewModel, existing: Installment?, accountId: Long, onClose: () -> Unit) {
     var name by remember { mutableStateOf(existing?.itemName ?: "") }
     var monthly by remember { mutableStateOf(existing?.monthlyAmount?.let { piastersToInput(it) } ?: "") }
     var months by remember { mutableStateOf(existing?.totalMonths?.toString() ?: "") }
@@ -237,7 +238,7 @@ fun InstallmentDialog(vm: ExpenseTrackerViewModel, existing: Installment?, onClo
                 if (name.isNotBlank() && m != null && m > 0 && n != null && n > 0) {
                     val p = (paid.toIntOrNull() ?: 0).coerceIn(0, n)
                     if (existing != null) vm.updateInstallment(existing.copy(itemName = name.trim(), monthlyAmount = m, totalMonths = n, monthsPaid = p, firstInstallmentDate = first.toString(), note = note.trim()))
-                    else vm.addInstallment(Installment(accountId = SeedData.CREDIT_CARD_ID, itemName = name.trim(), monthlyAmount = m, totalMonths = n, monthsPaid = p, firstInstallmentDate = first.toString(), note = note.trim()))
+                    else vm.addInstallment(Installment(accountId = accountId, itemName = name.trim(), monthlyAmount = m, totalMonths = n, monthsPaid = p, firstInstallmentDate = first.toString(), note = note.trim()))
                     onClose()
                 }
             }) { Text("حفظ") }

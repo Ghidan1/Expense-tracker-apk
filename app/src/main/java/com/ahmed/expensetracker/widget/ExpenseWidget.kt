@@ -32,15 +32,15 @@ import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.ahmed.expensetracker.MainActivity
 import com.ahmed.expensetracker.data.AppDatabase
-import com.ahmed.expensetracker.data.SeedData
 import com.ahmed.expensetracker.ui.egp
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 /**
- * Home-screen widget: CIB remaining balance, credit-card spent total
- * (spent only — never a balance/remaining for credit), and the next
- * installment due. Tap opens the app.
+ * Home-screen widget: first debit account's remaining balance, first credit
+ * account's spent total (spent only — never a balance/remaining for credit),
+ * and the next installment due. Deleted accounts degrade gracefully to a
+ * placeholder. Tap opens the app.
  */
 class ExpenseWidget : GlanceAppWidget() {
 
@@ -65,16 +65,25 @@ class ExpenseWidget : GlanceAppWidget() {
             val accounts = dao.accountsList()
             val totals = dao.accountTotalsList().associateBy { it.accountId }
 
-            val cib = accounts.firstOrNull { it.id == SeedData.CIB_ACCOUNT_ID }
-            val cibTotals = totals[SeedData.CIB_ACCOUNT_ID]
-            val cibRemaining = (cib?.openingBalance ?: 0L) +
-                (cibTotals?.inTotal ?: 0L) - (cibTotals?.outTotal ?: 0L)
-            val cibLine = "CIB ${cib?.last4 ?: "5037"} — المتبقي: ${egp(cibRemaining)}"
+            // أول حساب خصم وأول حساب كريديت موجودين فعلًا — لو حساب اتحذف
+            // الويدجت بيوري اللي بعده، ولو مفيش خالص بيوري مكان فاضي بدل بيانات قديمة.
+            val debit = accounts.firstOrNull { !it.isCredit }
+            val debitLine = if (debit == null) {
+                "مفيش حساب خصم — افتح التطبيق وضيف حساب"
+            } else {
+                val t = totals[debit.id]
+                val remaining = debit.openingBalance + (t?.inTotal ?: 0L) - (t?.outTotal ?: 0L)
+                "${debit.name} ${debit.last4} — المتبقي: ${egp(remaining)}"
+            }
 
-            val credit = accounts.firstOrNull { it.id == SeedData.CREDIT_CARD_ID }
-            val creditSpent = totals[SeedData.CREDIT_CARD_ID]?.outTotal ?: 0L
+            val credit = accounts.firstOrNull { it.isCredit }
             // Credit is spent-only by design: no balance / remaining shown.
-            val creditLine = "كريديت ${credit?.last4 ?: "7900"} — اتصرف: ${egp(creditSpent)}"
+            val creditLine = if (credit == null) {
+                "مفيش حساب كريديت"
+            } else {
+                val creditSpent = totals[credit.id]?.outTotal ?: 0L
+                "${credit.name} ${credit.last4} — اتصرف: ${egp(creditSpent)}"
+            }
 
             val next = dao.allInstallments()
                 .filter { !it.isDone }
@@ -94,11 +103,11 @@ class ExpenseWidget : GlanceAppWidget() {
                 "القسط الجاي: ${installment.itemName} — ${egp(installment.monthlyAmount)} — $dateText"
             }
 
-            WidgetState(cibLine, creditLine, installmentLine)
+            WidgetState(debitLine, creditLine, installmentLine)
         }.getOrElse {
             WidgetState(
-                cibLine = "CIB 5037 — المتبقي: —",
-                creditLine = "كريديت 7900 — اتصرف: —",
+                cibLine = "افتح التطبيق عشان تشوف حساباتك",
+                creditLine = "WalletWise",
                 installmentLine = "افتح التطبيق عشان تشوف الأقساط",
             )
         }

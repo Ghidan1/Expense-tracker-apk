@@ -190,40 +190,6 @@ fun AddEditExpenseDialog(vm: ExpenseTrackerViewModel, existing: Expense?, accoun
     )
 }
 
-// ---------- SMS import ----------
-@Composable
-fun SmsImportDialog(vm: ExpenseTrackerViewModel, onClose: () -> Unit) {
-    var text by remember { mutableStateOf("") }
-    val results by vm.importResult.collectAsState()
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text("استيراد رسايل SMS") },
-        text = {
-            Column {
-                Text("الصق رسايل البنك هنا — كل رسالة بتتوجه تلقائيًا لحسابها حسب رقم البطاقة (7900 للكريديت، 9014/5037 لحساب CIB، 0495 للبنك الأهلي)، والمكرر بيتخطى تلقائيًا. افصل بين الرسايل بسطر فاضي.")
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = text, onValueChange = { text = it },
-                    label = { Text("رسايل SMS") },
-                    placeholder = { Text("Your credit card ending with#7900 was charged for EGP 120.00 at PAYMOB-swvl on 19/11/26 at 08:24. Ref: 5cc4cc02", fontSize = 12.sp) },
-                    modifier = Modifier.fillMaxWidth().height(180.dp)
-                )
-                results?.let { list ->
-                    val added = list.count { it is SmsImportResult.Added }
-                    val dups = list.count { it is SmsImportResult.Duplicate }
-                    val bad = list.count { it is SmsImportResult.Unparsed || it is SmsImportResult.UnknownCard }
-                    Spacer(Modifier.height(8.dp))
-                    Text("اتضافت $added حركة جديدة · اتخطى $dups مكررة · $bad رسالة معرفناش نقراها", fontWeight = FontWeight.Bold)
-                    list.filterIsInstance<SmsImportResult.Unparsed>().forEach { Text("؟ ${it.line}", color = Red, fontSize = 12.sp) }
-                    list.filterIsInstance<SmsImportResult.UnknownCard>().forEach { Text("؟ بطاقة غير معروفة •••• ${it.last4}", color = Red, fontSize = 12.sp) }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = { if (text.isNotBlank()) vm.importSms(text) }) { Text("استيراد") } },
-        dismissButton = { TextButton(onClick = onClose) { Text("إغلاق") } }
-    )
-}
-
 // ---------- Opening balance ----------
 @Composable
 fun BalanceDialog(account: Account, vm: ExpenseTrackerViewModel, onClose: () -> Unit) {

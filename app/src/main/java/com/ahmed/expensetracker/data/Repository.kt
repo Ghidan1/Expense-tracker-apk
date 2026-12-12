@@ -29,6 +29,21 @@ data class ParsedSms(
 data class SubscriptionSuggestion(val name: String, val amount: Long, val months: List<String>)
 
 /**
+ * صف معاينة قبل الحفظ في "إضافة من رسالة": الرسالة المحللة، التصنيف المقترح،
+ * الحساب المتوجه له تلقائيًا (null = محتاج اختيار يدوي)، وهل هي مكررة.
+ */
+data class SmsPreviewRow(
+    val raw: String,
+    val parsed: ParsedSms?,       // null = معرفناش نقرا الرسالة أصلًا
+    val category: String,
+    val accountId: Long?,         // null = اختر الحساب
+    val duplicate: Boolean
+)
+
+/** نتيجة حفظ دفعة المعاينة. */
+data class SmsSaveResult(val saved: Int, val skippedDuplicates: Int)
+
+/**
  * توحيد اسم التاجر لمفتاح ثابت: شيل بادئات البنك والرموز، وحّد المسافات والحالة،
  * ووحّد الصيغ المعروفة (AMAZON / أمازون / Amazon.eg -> amazon).
  */
@@ -94,11 +109,21 @@ object SmsParser {
         else -> "out"
     }
 
-    fun parse(text: String): ParsedSms? {
+    fun parse(text: String): ParsedSms? = parseInternal(text, requireCard = true)
+
+    /**
+     * تحليل متساهل لشاشة "إضافة من رسالة": المبلغ شرط، لكن رقم البطاقة اختياري —
+     * لو مش موجود أو مش معروف، الصف بيظهر في المعاينة وبيتطلب اختيار الحساب يدويًا
+     * بدل ما الرسالة تضيع. last4 فاضية معناها مفيش رقم بطاقة في الرسالة.
+     */
+    fun parseAny(text: String): ParsedSms? = parseInternal(text, requireCard = false)
+
+    private fun parseInternal(text: String, requireCard: Boolean): ParsedSms? {
         val t = text.trim()
         // رقم البطاقة / الحساب: ending with#7900 / رقم 9014 / المنتهية بـ 0495 / ending 7900 / *7900 / card 7900
-        val cardMatch = cardRegex.find(t) ?: return null // لا نخمّن رقمًا عشوائيًا
-        val last4 = cardMatch.groupValues[1]
+        val cardMatch = cardRegex.find(t)
+        if (cardMatch == null && requireCard) return null // لا نخمّن رقمًا عشوائيًا
+        val last4 = cardMatch?.groupValues?.get(1) ?: ""
 
         // المبلغ: EGP 120.00 / 45.00 EGP / 500 جنيه / مبلغ 500.00 جنيه / LE 120
         val amountText = (amountBeforeRegex.find(t) ?: amountAfterRegex.find(t))
@@ -158,11 +183,33 @@ object SmsParser {
         return LocalDate.now().format(dateFmt)
     }
 
-    /** توجيه: 7900→كريديت، 5037 أو 9014→CIB، 0495→NBE. */
-    fun resolveAccountId(parsed: ParsedSms, accounts: List<Account>): Long? {
-        accounts.firstOrNull { it.linkedCardLast4 == parsed.last4 }?.let { return it.id }
-        return accounts.firstOrNull { it.last4 == parsed.last4 }?.id
+    /**
+     * الحسابات المرشحة لرسالة: اللي آخر 4 أرقام منها أو من بطاقتها المرتبطة
+     * بتطابق رقم الرسالة. لو الرسالة مفيهاش رقم بطاقة مقروء (أو الرقم مش معروف)،
+     * بندوّر على أي last4/بطاقة مرتبطة ظاهرة كنص مستقل جوه الرسالة نفسها —
+     * كده حسابات المستخدم الجديدة بتتوجه تلقائيًا زي الجاهزة بالضبط.
+     */
+    fun routeCandidates(parsed: ParsedSms, raw: String, accounts: List<Account>): List<Account> {
+        if (parsed.last4.isNotBlank()) {
+            val exact = accounts.filter {
+                it.last4 == parsed.last4 || it.linkedCardLast4 == parsed.last4
+            }
+            if (exact.isNotEmpty()) return exact
+        }
+        return accounts.filter { acc ->
+            listOf(acc.last4, acc.linkedCardLast4).any { digits ->
+                !digits.isNullOrBlank() &&
+                    Regex("""(?<!\d)${Regex.escape(digits)}(?!\d)""").containsMatchIn(raw)
+            }
+        }
     }
+
+    /**
+     * توجيه تلقائي: حساب واحد مرشح بس = هو ده. صفر أو أكتر من واحد (غموض)
+     * = null، والصف بيطلب اختيار الحساب يدويًا في المعاينة.
+     */
+    fun resolveAccountId(parsed: ParsedSms, accounts: List<Account>, raw: String = ""): Long? =
+        routeCandidates(parsed, raw, accounts).singleOrNull()?.id
 
     /** قسّم النص الملصوق إلى رسائل: سطر فارغ يفصل رسالتين، وإلا كل سطر رسالة. */
     fun splitMessages(text: String): List<String> {
@@ -193,6 +240,16 @@ class Repository(private val dao: ExpenseDao) {
     /** استرجاع حركة محذوفة بنفس الـ id بالضبط (Undo). */
     suspend fun restoreExpense(expense: Expense) = dao.insertExpense(expense)
     suspend fun updateAccount(a: Account) = dao.updateAccount(a)
+
+    fun creditInstallments() = dao.creditInstallmentsFlow()
+
+    suspend fun addAccount(
+        name: String, bank: String, kind: String,
+        last4: String, linkedCardLast4: String?, openingBalance: Long
+    ): Account = dao.createAccount(name, bank, kind, last4, linkedCardLast4, openingBalance)
+
+    /** حذف حساب بكل بياناته — false لو ده آخر حساب (مينفعش يتحذف). */
+    suspend fun deleteAccount(accountId: Long): Boolean = dao.deleteAccountCascade(accountId)
     suspend fun upsertBudget(budget: Budget) = dao.upsertBudget(budget)
     suspend fun deleteBudget(budget: Budget) = dao.deleteBudget(budget)
     suspend fun addSubscription(s: Subscription) = dao.insertSubscription(s)
@@ -231,7 +288,7 @@ class Repository(private val dao: ExpenseDao) {
             for (raw in SmsParser.splitMessages(text)) {
                 val parsed = SmsParser.parse(raw)
                 if (parsed == null) { results += SmsImportResult.Unparsed(raw.take(120)); continue }
-                val accountId = SmsParser.resolveAccountId(parsed, accounts)
+                val accountId = SmsParser.resolveAccountId(parsed, accounts, raw)
                 if (accountId == null) { results += SmsImportResult.UnknownCard(parsed.last4); continue }
                 val refKey = "$accountId|${parsed.reference}"
                 val dupKey = "$accountId|${parsed.amount}|${parsed.date}|${parsed.merchant}"
@@ -255,6 +312,77 @@ class Repository(private val dao: ExpenseDao) {
             }
             dao.insertSmsBatch(toInsert)
             results
+        }
+
+    /**
+     * معاينة "إضافة من رسالة": تحليل كل رسالة، توجيهها لحسابها، اقتراح تصنيفها،
+     * وتعليم المكرر (بالمرجع أو مبلغ+تاريخ+تاجر، في قاعدة البيانات أو جوه اللصقة نفسها)
+     * — كل ده قبل أي حفظ. الصف اللي حسابه مش معروف/غامض بييجي accountId=null.
+     */
+    suspend fun previewSms(text: String): List<SmsPreviewRow> =
+        withContext(Dispatchers.Default) {
+            val accounts = dao.accountsList()
+            val learned = dao.allMerchantRules().associate { it.merchantKey to it.category }
+            val rows = mutableListOf<SmsPreviewRow>()
+            val batchRefs = mutableSetOf<String>()
+            val batchKeys = mutableSetOf<String>()
+            for (raw in SmsParser.splitMessages(text)) {
+                val parsed = SmsParser.parseAny(raw)
+                if (parsed == null) {
+                    rows += SmsPreviewRow(raw.take(160), null, "", null, duplicate = false)
+                    continue
+                }
+                val accountId = SmsParser.resolveAccountId(parsed, accounts, raw)
+                val refKey = "${accountId ?: -1}|${parsed.reference}"
+                val dupKey = "${accountId ?: -1}|${parsed.amount}|${parsed.date}|${parsed.merchant}"
+                val dupByRef = parsed.reference.isNotBlank() && (
+                    refKey in batchRefs || batchRefs.any { it.endsWith("|${parsed.reference}") } ||
+                        if (accountId != null) dao.countDuplicateByRef(accountId, parsed.reference) > 0
+                        else dao.countDuplicateByRefAny(parsed.reference) > 0
+                    )
+                val dup = dupByRef || dupKey in batchKeys ||
+                    if (accountId != null)
+                        dao.countDuplicate(accountId, parsed.amount, parsed.date, parsed.merchant) > 0
+                    else
+                        dao.countDuplicateAny(parsed.amount, parsed.date, parsed.merchant) > 0
+                if (parsed.reference.isNotBlank()) batchRefs += refKey
+                batchKeys += dupKey
+                rows += SmsPreviewRow(
+                    raw = raw.take(160),
+                    parsed = parsed,
+                    category = if (parsed.direction == "in") guessIncomeCategory(parsed.merchant)
+                        else guessCategory(parsed.merchant, learned),
+                    accountId = accountId,
+                    duplicate = dup
+                )
+            }
+            rows
+        }
+
+    /**
+     * حفظ صفوف المعاينة المختارة في معاملة واحدة، مع إعادة فحص التكرار لحظة الحفظ
+     * (الحساب ممكن يكون اتغيّر في المعاينة) — المكرر بيتخطى ويتعدّ، مش بيتحفظ مرتين.
+     */
+    suspend fun saveSmsPreview(expenses: List<Expense>): SmsSaveResult =
+        withContext(Dispatchers.Default) {
+            val toInsert = mutableListOf<Expense>()
+            val batchRefs = mutableSetOf<String>()
+            val batchKeys = mutableSetOf<String>()
+            var skipped = 0
+            for (e in expenses) {
+                val refKey = "${e.accountId}|${e.reference}"
+                val dupKey = "${e.accountId}|${e.amount}|${e.date}|${e.note}"
+                val dupByRef = e.reference.isNotBlank() &&
+                    (refKey in batchRefs || dao.countDuplicateByRef(e.accountId, e.reference) > 0)
+                val dup = dupByRef || dupKey in batchKeys ||
+                    dao.countDuplicate(e.accountId, e.amount, e.date, e.note) > 0
+                if (dup) { skipped++; continue }
+                toInsert += e
+                if (e.reference.isNotBlank()) batchRefs += refKey
+                batchKeys += dupKey
+            }
+            dao.insertSmsBatch(toInsert)
+            SmsSaveResult(saved = toInsert.size, skippedDuplicates = skipped)
         }
 
     /** تصنيف حسب التاجر — القواعد المتعلَّمة أولًا، بعدين قواعد الكلمات. */
@@ -390,91 +518,156 @@ class Repository(private val dao: ExpenseDao) {
      * يقبل v1 (مبالغ جنيه عشرية) وv2 (قروش).
      */
     suspend fun importJson(json: String): Boolean = withContext(Dispatchers.Default) {
-        try {
-            val root = JSONObject(json)
-            if (root.optString("app") != "expense-tracker") return@withContext false
-            val version = root.optInt("version", 1)
-            fun money(o: JSONObject, field: String): Long =
-                if (version >= 2) o.optLong(field, 0L) else egpToPiasters(o.optDouble(field, 0.0))
+        val data = parseImportJson(json) ?: return@withContext false
+        // كل حاجة اتحللت واتحقق منها — دلوقتي بس نستبدل، في معاملة واحدة.
+        dao.replaceAllData(
+            data.accounts, data.expenses, data.budgets,
+            data.subscriptions, data.installments, data.merchantRules
+        )
+        true
+    }
+}
 
-            val openingBalances = mutableMapOf<Long, Long>()
-            root.optJSONArray("accounts")?.let { arr ->
-                for (i in 0 until arr.length()) {
-                    val o = arr.getJSONObject(i)
-                    val id = o.optLong("id", -1)
-                    if (id > 0 && o.has("openingBalance")) openingBalances[id] = money(o, "openingBalance")
-                }
+/** محتوى ملف استيراد محلل ومتحقق منه بالكامل، جاهز للاستبدال في معاملة واحدة. */
+data class ImportData(
+    val accounts: List<Account>,
+    val expenses: List<Expense>,
+    val budgets: List<Budget>,
+    val subscriptions: List<Subscription>,
+    val installments: List<Installment>,
+    val merchantRules: List<MerchantRule>
+)
+
+/**
+ * تحليل ملف JSON (v1 جنيه عشري / v2 قروش) من غير لمس قاعدة البيانات.
+ * الحسابات بتتنشأ من الملف نفسه بنفس الـ ids، وأي accountId مذكور في البيانات
+ * ومش موجود في حسابات الملف بيتنشأ له حساب بديل — فمفيش بيانات يتيمة أبدًا.
+ * بيرجع null لأي ملف تالف/غير صالح.
+ */
+fun parseImportJson(json: String): ImportData? {
+    return try {
+        val root = JSONObject(json)
+        if (root.optString("app") != "expense-tracker") return null
+        val version = root.optInt("version", 1)
+        fun money(o: JSONObject, field: String): Long =
+            if (version >= 2) o.optLong(field, 0L) else egpToPiasters(o.optDouble(field, 0.0))
+
+        // الحسابات بتتنشأ من الملف نفسه (مش بس أرصدتها الافتتاحية) بنفس الـ ids،
+        // فتصدير أي مستخدم — بحساباته اللي ضافها بنفسه — بيستورد كامل على أي جهاز.
+        val accountsById = linkedMapOf<Long, Account>()
+        root.optJSONArray("accounts")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val id = o.optLong("id", -1)
+                if (id <= 0) continue
+                val kind = if (o.optString("kind", "debit") == "credit") "credit" else "debit"
+                val last4 = o.optString("last4", "").trim()
+                val linked = o.optString("linkedCardLast4", "").trim()
+                    .takeIf { it.isNotBlank() && it != "null" }
+                accountsById[id] = Account(
+                    id = id,
+                    name = o.optString("name", "").trim()
+                        .ifBlank { if (last4.isNotBlank()) "حساب $last4" else "حساب $id" },
+                    bank = o.optString("bank", "").trim(),
+                    kind = kind,
+                    last4 = last4,
+                    linkedCardLast4 = linked,
+                    openingBalance = if (kind == "credit") 0L else money(o, "openingBalance")
+                )
             }
-            val expenses = mutableListOf<Expense>()
-            root.optJSONArray("expenses")?.let { arr ->
-                for (i in 0 until arr.length()) {
-                    val o = arr.getJSONObject(i)
-                    val accountId = o.optLong("accountId", -1)
-                    require(accountId > 0) { "expense without accountId" }
-                    expenses += Expense(
-                        accountId = accountId, amount = money(o, "amount"),
-                        direction = o.optString("direction", "out").let { if (it == "in") "in" else "out" },
-                        category = o.optString("category", "أخرى"),
-                        note = o.optString("note", ""),
-                        date = o.optString("date", LocalDate.now().toString()),
-                        time = o.optString("time", ""), reference = o.optString("reference", "")
-                    )
-                }
-            }
-            val budgets = mutableListOf<Budget>()
-            root.optJSONArray("budgets")?.let { arr ->
-                for (i in 0 until arr.length()) {
-                    val o = arr.getJSONObject(i)
-                    budgets += Budget(
-                        accountId = o.optLong("accountId"),
-                        category = o.optString("category"),
-                        monthlyLimit = money(o, "monthlyLimit")
-                    )
-                }
-            }
-            val subscriptions = mutableListOf<Subscription>()
-            root.optJSONArray("subscriptions")?.let { arr ->
-                for (i in 0 until arr.length()) {
-                    val o = arr.getJSONObject(i)
-                    subscriptions += Subscription(
-                        accountId = o.optLong("accountId"), name = o.optString("name"),
-                        amount = money(o, "amount"), cycle = o.optString("cycle", "monthly"),
-                        nextRenewalDate = o.optString("nextRenewalDate", LocalDate.now().toString())
-                    )
-                }
-            }
-            val installments = mutableListOf<Installment>()
-            root.optJSONArray("installments")?.let { arr ->
-                for (i in 0 until arr.length()) {
-                    val o = arr.getJSONObject(i)
-                    val totalMonths = o.optInt("totalMonths")
-                    installments += Installment(
-                        accountId = o.optLong("accountId", SeedData.CREDIT_CARD_ID),
-                        itemName = o.optString("itemName"), monthlyAmount = money(o, "monthlyAmount"),
-                        totalMonths = totalMonths,
-                        monthsPaid = o.optInt("monthsPaid").coerceIn(0, totalMonths.coerceAtLeast(0)),
-                        firstInstallmentDate = o.optString("firstInstallmentDate", LocalDate.now().toString()),
-                        note = o.optString("note", "")
-                    )
-                }
-            }
-            val rules = mutableListOf<MerchantRule>()
-            root.optJSONArray("merchantRules")?.let { arr ->
-                for (i in 0 until arr.length()) {
-                    val o = arr.getJSONObject(i)
-                    val key = o.optString("merchantKey")
-                    val cat = o.optString("category")
-                    if (key.isNotBlank() && cat.isNotBlank()) {
-                        rules += MerchantRule(merchantKey = key, category = cat, updatedAt = System.currentTimeMillis())
-                    }
-                }
-            }
-            // كل حاجة اتحللت واتحقق منها — دلوقتي بس نستبدل، في معاملة واحدة.
-            dao.replaceAllData(openingBalances, expenses, budgets, subscriptions, installments, rules)
-            true
-        } catch (_: Exception) {
-            false
         }
+        val expenses = mutableListOf<Expense>()
+        root.optJSONArray("expenses")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val accountId = o.optLong("accountId", -1)
+                require(accountId > 0) { "expense without accountId" }
+                expenses += Expense(
+                    accountId = accountId, amount = money(o, "amount"),
+                    direction = o.optString("direction", "out").let { if (it == "in") "in" else "out" },
+                    category = o.optString("category", "أخرى"),
+                    note = o.optString("note", ""),
+                    date = o.optString("date", LocalDate.now().toString()),
+                    time = o.optString("time", ""), reference = o.optString("reference", "")
+                )
+            }
+        }
+        val budgets = mutableListOf<Budget>()
+        root.optJSONArray("budgets")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val budgetAccountId = o.optLong("accountId")
+                if (budgetAccountId <= 0) continue
+                budgets += Budget(
+                    accountId = budgetAccountId,
+                    category = o.optString("category"),
+                    monthlyLimit = money(o, "monthlyLimit")
+                )
+            }
+        }
+        val subscriptions = mutableListOf<Subscription>()
+        root.optJSONArray("subscriptions")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val subAccountId = o.optLong("accountId")
+                if (subAccountId <= 0) continue
+                subscriptions += Subscription(
+                    accountId = subAccountId, name = o.optString("name"),
+                    amount = money(o, "amount"), cycle = o.optString("cycle", "monthly"),
+                    nextRenewalDate = o.optString("nextRenewalDate", LocalDate.now().toString())
+                )
+            }
+        }
+        val installments = mutableListOf<Installment>()
+        root.optJSONArray("installments")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val totalMonths = o.optInt("totalMonths")
+                installments += Installment(
+                    accountId = o.optLong("accountId", SeedData.CREDIT_CARD_ID),
+                    itemName = o.optString("itemName"), monthlyAmount = money(o, "monthlyAmount"),
+                    totalMonths = totalMonths,
+                    monthsPaid = o.optInt("monthsPaid").coerceIn(0, totalMonths.coerceAtLeast(0)),
+                    firstInstallmentDate = o.optString("firstInstallmentDate", LocalDate.now().toString()),
+                    note = o.optString("note", "")
+                )
+            }
+        }
+        val rules = mutableListOf<MerchantRule>()
+        root.optJSONArray("merchantRules")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val key = o.optString("merchantKey")
+                val cat = o.optString("category")
+                if (key.isNotBlank() && cat.isNotBlank()) {
+                    rules += MerchantRule(merchantKey = key, category = cat, updatedAt = System.currentTimeMillis())
+                }
+            }
+        }
+        // أي accountId مذكور في البيانات ومش موجود في حسابات الملف (ملفات قديمة
+        // من غير قسم حسابات مثلًا) بننشئ له حساب بديل بدل ما البيانات تبقى يتيمة:
+        // كريديت لو عليه أقساط، وخصم مباشر غير كده.
+        val installmentAccountIds = installments.map { it.accountId }.toSet()
+        val referencedIds = (expenses.map { it.accountId } + budgets.map { it.accountId } +
+            subscriptions.map { it.accountId } + installmentAccountIds).toSet()
+        for (id in referencedIds) {
+            if (id > 0 && id !in accountsById) {
+                accountsById[id] = Account(
+                    id = id, name = "حساب $id", bank = "",
+                    kind = if (id in installmentAccountIds) "credit" else "debit",
+                    last4 = "", linkedCardLast4 = null, openingBalance = 0L
+                )
+            }
+        }
+        // ملف من غير أي حساب ولا بيانات = ملف غير صالح؛ منمسش البيانات الحالية.
+        if (accountsById.isEmpty()) return null
+        ImportData(
+            accounts = accountsById.values.toList(),
+            expenses = expenses, budgets = budgets, subscriptions = subscriptions,
+            installments = installments, merchantRules = rules
+        )
+    } catch (_: Exception) {
+        null
     }
 }
 

@@ -16,6 +16,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -125,25 +126,26 @@ import android.os.Build
 import androidx.core.content.ContextCompat
 import kotlin.math.roundToLong
 
+/** لوحة ألوان الحسابات الجديدة — اللون بيتعيّن تلقائيًا حسب id الحساب. */
+private val accountPalette = listOf(
+    Color(0xFF34D399), Color(0xFFF472B6), Color(0xFF60A5FA), Color(0xFFF87171),
+    Color(0xFF2DD4BF), Color(0xFFFACC15), Color(0xFFC084FC), Color(0xFFFB923C)
+)
+
 fun accountAccent(acc: Account): Color = when (acc.id) {
     SeedData.CIB_ACCOUNT_ID -> Color(0xFF38BDF8)
     SeedData.CREDIT_CARD_ID -> Color(0xFFA78BFA)
     SeedData.NBE_ACCOUNT_ID -> Color(0xFFFBBF24)
-    else -> Green
+    else -> accountPalette[((acc.id % accountPalette.size) + accountPalette.size).toInt() % accountPalette.size]
 }
 
-fun accountDisplayName(acc: Account): String = when (acc.id) {
-    SeedData.CIB_ACCOUNT_ID -> "حساب CIB"
-    SeedData.CREDIT_CARD_ID -> "كريديت CIB"
-    SeedData.NBE_ACCOUNT_ID -> "البنك الأهلي"
-    else -> acc.name
-}
+/** الاسم المعروض هو اسم الحساب نفسه — تعديله من إدارة الحسابات بيظهر في كل مكان. */
+fun accountDisplayName(acc: Account): String = acc.name
 
-private fun accountMark(acc: Account): String = when (acc.id) {
-    SeedData.CIB_ACCOUNT_ID -> "CIB"
-    SeedData.CREDIT_CARD_ID -> "كريديت"
-    SeedData.NBE_ACCOUNT_ID -> "الأهلي"
-    else -> acc.bank
+private fun accountMark(acc: Account): String = when {
+    acc.isCredit -> "كريديت"
+    acc.bank.isNotBlank() -> acc.bank.take(6)
+    else -> acc.name.take(4)
 }
 
 /**
@@ -156,13 +158,19 @@ fun AccountDrawerContent(
     accounts: List<Account>,
     selectedId: Long,
     totals: Map<Long, AccountTotals>,
-    onSelect: (Account) -> Unit
+    onSelect: (Account) -> Unit,
+    onAddAccount: () -> Unit = {},
+    onEditAccount: (Account) -> Unit = {},
+    onDeleteAccount: (Account) -> Unit = {}
 ) {
     ModalDrawerSheet(
         modifier = Modifier.width(300.dp),
         drawerContainerColor = MaterialTheme.colorScheme.background
     ) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 20.dp)) {
+        Column(
+            Modifier.padding(horizontal = 16.dp, vertical = 20.dp)
+                .verticalScroll(androidx.compose.foundation.rememberScrollState())
+        ) {
             Text("الحسابات", fontWeight = FontWeight.Bold, fontSize = 22.sp)
             Text(
                 "اختار حساب — القائمة هتقفل والمحتوى هيبقى بعرض الشاشة كله",
@@ -246,8 +254,39 @@ fun AccountDrawerContent(
                             }
                         }
                     }
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        TextButton(onClick = { onEditAccount(acc) }) {
+                            Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("تعديل", fontSize = 13.sp)
+                        }
+                        TextButton(onClick = { onDeleteAccount(acc) }) {
+                            Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp), tint = Red)
+                            Spacer(Modifier.width(4.dp))
+                            Text("حذف", fontSize = 13.sp, color = Red)
+                        }
+                    }
                 }
             }
+            Spacer(Modifier.height(10.dp))
+            Button(
+                onClick = onAddAccount,
+                colors = ButtonDefaults.buttonColors(containerColor = Green),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Default.Add, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text("إضافة حساب", fontWeight = FontWeight.Bold)
+            }
+            Text(
+                "تقدر تضيف أي حساب أو بطاقة — رسايل البنك هتتوجه له تلقائيًا برقم آخر 4 أرقام.",
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
+                fontSize = 12.sp,
+                modifier = Modifier.padding(top = 8.dp)
+            )
         }
     }
 }

@@ -170,7 +170,7 @@ fun MovementsHeader(
         FlowRow { cats.forEach { Chip(it, catFilter == it) { vm.setCatFilter(it) } } }
     }
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-        Button(onClick = onSms, colors = ButtonDefaults.buttonColors(containerColor = Green)) { Text("لصق رسايل SMS") }
+        Button(onClick = onSms, colors = ButtonDefaults.buttonColors(containerColor = Green)) { Text("📩 إضافة من رسالة") }
         OutlinedButton(onClick = onExportImport) { Text("تصدير / استيراد") }
     }
     Text("صرف: ${egp(totalOut)} · دخل: ${egp(totalIn)}", fontWeight = FontWeight.Bold)
