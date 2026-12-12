@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -55,7 +56,10 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -147,6 +151,7 @@ fun ExpenseTrackerApp(vm: ExpenseTrackerViewModel, openAddInitially: Boolean = f
     val categorySpend by vm.categorySpendThisMonth.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
     // تحديث الويدجت مع أي تغيير في الإجماليات أو الأقساط
     LaunchedEffect(totals, creditInstallments) {
         runCatching { ExpenseWidgetUpdater.updateAll(context) }
@@ -176,6 +181,23 @@ fun ExpenseTrackerApp(vm: ExpenseTrackerViewModel, openAddInitially: Boolean = f
                 labelLarge = MaterialTheme.typography.labelLarge.copy(fontFamily = CairoFont)
             )
         ) {
+            ModalNavigationDrawer(
+                drawerState = drawerState,
+                // الفتح بالزرار بس عشان سحب الحذف على الحركات ميتلخبطش مع سحب الدرج؛
+                // وهو مفتوح، السحب/الضغط برا بيقفله عادي.
+                gesturesEnabled = drawerState.isOpen,
+                drawerContent = {
+                    AccountDrawerContent(
+                        accounts = accounts,
+                        selectedId = selectedId,
+                        totals = totals,
+                        onSelect = { account ->
+                            vm.selectAccount(account.id)
+                            scope.launch { drawerState.close() }
+                        }
+                    )
+                }
+            ) {
             Scaffold(
                 snackbarHost = { SnackbarHost(snackbarHostState) },
                 containerColor = MaterialTheme.colorScheme.background,
@@ -192,24 +214,54 @@ fun ExpenseTrackerApp(vm: ExpenseTrackerViewModel, openAddInitially: Boolean = f
                     modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 96.dp)
                 ) {
-                    // Header: التاريخ + تبديل الثيم
+                    // Header: زرار الحسابات + العنوان + ملخص الحساب المختار + تبديل الثيم
                     item(key = "header") {
-                        Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Column {
-                                Text("متتبع المصاريف", fontWeight = FontWeight.Bold, fontSize = 22.sp)
-                                Text(arabicDate(today), color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f))
+                        Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                                    Icon(Icons.Default.Menu, contentDescription = "الحسابات")
+                                }
+                                Column(Modifier.weight(1f)) {
+                                    Text("متتبع المصاريف", fontWeight = FontWeight.Bold, fontSize = 22.sp)
+                                    Text(arabicDate(today), color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f))
+                                }
+                                OutlinedButton(onClick = {
+                                    val nd = !dark
+                                    vm.setDarkTheme(nd)
+                                    prefs.edit().putBoolean("dark_theme", nd).apply()
+                                }) { Text(if (dark) "☀ فاتح" else "🌙 داكن") }
                             }
-                            OutlinedButton(onClick = {
-                                val nd = !dark
-                                vm.setDarkTheme(nd)
-                                prefs.edit().putBoolean("dark_theme", nd).apply()
-                            }) { Text(if (dark) "☀ فاتح" else "🌙 داكن") }
+                            selected?.let { acc ->
+                                val accTotals = totals[acc.id] ?: AccountTotals(0L, 0L)
+                                val accent = accountAccent(acc)
+                                Row(
+                                    Modifier.fillMaxWidth().padding(top = 10.dp)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(MaterialTheme.colorScheme.surface)
+                                        .clickable { scope.launch { drawerState.open() } }
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        Modifier.size(12.dp).clip(androidx.compose.foundation.shape.CircleShape).background(accent)
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(accountDisplayName(acc), fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                                        Text(
+                                            "•••• ${acc.last4}" + if (acc.isCredit) " · اتصرف" else " · الباقي",
+                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
+                                            fontSize = 12.sp
+                                        )
+                                    }
+                                    AnimatedAmount(
+                                        value = if (acc.isCredit) accTotals.out else accTotals.remaining(acc.openingBalance),
+                                        fontSize = 22.sp,
+                                        color = accent
+                                    )
+                                }
+                            }
                         }
-                    }
-                    // حسابات — كروت صغيرة، 2 جنب بعض زي نسخة المكتبة
-                    item(key = "accounts") {
-                        SectionTitle("الحسابات")
-                        AccountsGrid(accounts, selectedId, totals, vm, seenKeys, onEditBalance = { showBalance = true })
                     }
                     // تبويبات
                     item(key = "tabs") {
@@ -310,11 +362,12 @@ fun ExpenseTrackerApp(vm: ExpenseTrackerViewModel, openAddInitially: Boolean = f
                     dismissButton = { TextButton(onClick = { deletingExpense = null }) { Text("تراجع") } }
                 )
             }
+            }
         }
     }
 }
 
-// ---------- الحسابات: كروت صغيرة 2 جنب بعض ----------
+// ---------- تنبيه الأقساط ----------
 
 /**
  * مفتاح تنبيه الأقساط: صلاحية الإشعارات بتتطلب بس أول ما يفعّله،

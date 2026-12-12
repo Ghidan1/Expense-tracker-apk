@@ -33,10 +33,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -56,6 +58,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -122,84 +125,126 @@ import android.os.Build
 import androidx.core.content.ContextCompat
 import kotlin.math.roundToLong
 
+fun accountAccent(acc: Account): Color = when (acc.id) {
+    SeedData.CIB_ACCOUNT_ID -> Color(0xFF38BDF8)
+    SeedData.CREDIT_CARD_ID -> Color(0xFFA78BFA)
+    SeedData.NBE_ACCOUNT_ID -> Color(0xFFFBBF24)
+    else -> Green
+}
+
+fun accountDisplayName(acc: Account): String = when (acc.id) {
+    SeedData.CIB_ACCOUNT_ID -> "حساب CIB"
+    SeedData.CREDIT_CARD_ID -> "كريديت CIB"
+    SeedData.NBE_ACCOUNT_ID -> "البنك الأهلي"
+    else -> acc.name
+}
+
+private fun accountMark(acc: Account): String = when (acc.id) {
+    SeedData.CIB_ACCOUNT_ID -> "CIB"
+    SeedData.CREDIT_CARD_ID -> "كريديت"
+    SeedData.NBE_ACCOUNT_ID -> "الأهلي"
+    else -> acc.bank
+}
+
+/**
+ * قائمة الحسابات الجانبية: بتظهر من اليمين (بداية RTL) من زرار فوق،
+ * واختيار حساب بيقفلها ويرجع المحتوى بعرض الشاشة كله.
+ * الكريديت بيظهر اللي اتصرف بس — من غير أي رصيد.
+ */
 @Composable
-fun AccountsGrid(
+fun AccountDrawerContent(
     accounts: List<Account>,
     selectedId: Long,
     totals: Map<Long, AccountTotals>,
-    vm: ExpenseTrackerViewModel,
-    seenKeys: MutableSet<Any>,
-    onEditBalance: () -> Unit
+    onSelect: (Account) -> Unit
 ) {
-    accounts.chunked(2).forEach { row ->
-        Row(
-            Modifier.fillMaxWidth().padding(vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            row.forEach { acc ->
-                CompactAccountCard(
-                    acc = acc,
-                    selected = acc.id == selectedId,
-                    totals = totals[acc.id] ?: AccountTotals(0L, 0L),
-                    seenKeys = seenKeys,
-                    onSelect = { vm.selectAccount(acc.id) },
-                    onEditBalance = onEditBalance,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            if (row.size == 1) Spacer(Modifier.weight(1f))
-        }
-    }
-}
-
-@Composable
-fun CompactAccountCard(
-    acc: Account,
-    selected: Boolean,
-    totals: AccountTotals,
-    seenKeys: MutableSet<Any>,
-    onSelect: () -> Unit,
-    onEditBalance: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val (pressMod, pressSource) = rememberPressScale()
-    val bg = if (selected) Green else MaterialTheme.colorScheme.surface
-    val fg = if (selected) Color.White else MaterialTheme.colorScheme.onSurface
-    val sub = if (selected) Color.White.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-    Card(
-        modifier = modifier
-            .enterOnce(seenKeys, "acc:${acc.id}")
-            .then(pressMod)
-            .clickable(interactionSource = pressSource, indication = null) { onSelect() },
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = bg),
-        border = if (selected) null else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = if (selected) 2.dp else 0.dp)
+    ModalDrawerSheet(
+        modifier = Modifier.width(300.dp),
+        drawerContainerColor = MaterialTheme.colorScheme.background
     ) {
-        Column(Modifier.padding(12.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    when (acc.id) {
-                        SeedData.CIB_ACCOUNT_ID -> "حساب CIB"
-                        SeedData.CREDIT_CARD_ID -> "كريديت CIB"
-                        else -> "البنك الأهلي"
-                    }, color = fg, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1
-                )
-                if (acc.isCredit) Text("كريديت", color = AmberDark, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-            }
-            Text("•••• ${acc.last4}", color = sub, fontSize = 12.sp)
-            Spacer(Modifier.height(6.dp))
-            if (acc.isCredit) {
-                Text("اتصرف", color = sub, fontSize = 11.sp)
-                Text(egp(totals.out), color = fg, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
-            } else {
-                val remaining = totals.remaining(acc.openingBalance)
-                Text("الباقي", color = sub, fontSize = 11.sp)
-                Text(egp(remaining), color = fg, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
-                Text("اتصرف ${egp(totals.out)}", color = sub, fontSize = 11.sp, maxLines = 1)
-                if (selected) {
-                    TextButton(onClick = onEditBalance, modifier = Modifier.height(28.dp)) {
-                        Text("تعديل", color = Color.White, fontSize = 12.sp)
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 20.dp)) {
+            Text("الحسابات", fontWeight = FontWeight.Bold, fontSize = 22.sp)
+            Text(
+                "اختار حساب — القائمة هتقفل والمحتوى هيبقى بعرض الشاشة كله",
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
+                fontSize = 13.sp,
+                modifier = Modifier.padding(top = 4.dp, bottom = 16.dp)
+            )
+            accounts.forEach { acc ->
+                val selected = acc.id == selectedId
+                val accent = accountAccent(acc)
+                val accTotals = totals[acc.id] ?: AccountTotals(0L, 0L)
+                Card(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)
+                        .clickable { onSelect(acc) },
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (selected) accent.copy(alpha = 0.16f)
+                        else MaterialTheme.colorScheme.surface
+                    ),
+                    border = androidx.compose.foundation.BorderStroke(
+                        if (selected) 2.dp else 1.dp,
+                        if (selected) accent else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+                    ),
+                    elevation = CardDefaults.cardElevation(defaultElevation = if (selected) 2.dp else 0.dp)
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            Modifier.size(48.dp).clip(CircleShape)
+                                .background(if (selected) accent else accent.copy(alpha = 0.18f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                accountMark(acc),
+                                color = if (selected) Color(0xFF0F172A) else accent,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp,
+                                maxLines = 1
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(accountDisplayName(acc), fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            Text(
+                                buildString {
+                                    append("•••• ${acc.last4}")
+                                    val linked = acc.linkedCardLast4
+                                    if (!linked.isNullOrBlank() && linked != acc.last4) {
+                                        append(" · بطاقة $linked")
+                                    }
+                                },
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
+                                fontSize = 12.sp
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                if (acc.isCredit) "اتصرف" else "الباقي",
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
+                                fontSize = 11.sp
+                            )
+                            AnimatedAmount(
+                                value = if (acc.isCredit) accTotals.out
+                                else accTotals.remaining(acc.openingBalance),
+                                fontSize = 17.sp,
+                                color = accent
+                            )
+                        }
+                        if (selected) {
+                            Box(
+                                Modifier.size(28.dp).clip(CircleShape).background(accent),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    Icons.Default.Check,
+                                    contentDescription = "الحساب المختار",
+                                    tint = Color(0xFF0F172A),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
