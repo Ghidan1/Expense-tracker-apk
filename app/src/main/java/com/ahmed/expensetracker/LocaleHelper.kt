@@ -174,6 +174,7 @@ fun displayAccountName(stored: String): String {
     accountNameArabicToEnglish[stored]?.let { return it }
     val latinOrDigits = Regex("[A-Za-z0-9 ]+")
     Regex("^حساب (.+)$").matchEntire(stored)?.groupValues?.get(1)?.let { suffix ->
+        if (suffix.all { it.isDigit() }) return "Account $suffix"
         if (latinOrDigits.matches(suffix)) return "$suffix Account"
     }
     Regex("^(?:كريديت كارد|كريديت) (.+)$").matchEntire(stored)?.groupValues?.get(1)?.let { suffix ->
