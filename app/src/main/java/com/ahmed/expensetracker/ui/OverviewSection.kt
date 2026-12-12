@@ -1,5 +1,10 @@
 package com.ahmed.expensetracker.ui
 
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import com.ahmed.expensetracker.canonicalCategory
+import com.ahmed.expensetracker.displayCategory
+
 import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -125,29 +130,29 @@ import kotlin.math.roundToLong
 @Composable
 fun OverviewSection(data: OverviewData?) {
     val today = LocalDate.now()
-    SectionTitle("نظرة عامة")
+    SectionTitle(stringResource(R.string.tab_overview))
     if (data == null) {
-        AppCard { Text("جارٍ حساب النظرة العامة…", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)) }
+        AppCard { Text(stringResource(R.string.overview_loading), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)) }
         return
     }
     AppCard {
-        Text("إجمالي مصروف ${arabicMonthName(YearMonth.now())}", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
+        Text(stringResource(R.string.total_spent_month, localizedMonthName(YearMonth.now())), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
         AnimatedAmount(data.monthOut, 30.sp, color = Green)
-        Text("${data.count} حركة الشهر ده · متوسط يومي ${egp(data.avg)}")
+        Text(pluralStringResource(R.plurals.movements_month_avg, data.count, data.count, egp(data.avg)))
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        StatMini("دخل الشهر ده", egp(data.monthIn), Modifier.weight(1f))
-        StatMini("الصافي", egp(data.monthIn - data.monthOut), Modifier.weight(1f))
+        StatMini(stringResource(R.string.income_this_month), egp(data.monthIn), Modifier.weight(1f))
+        StatMini(stringResource(R.string.net), egp(data.monthIn - data.monthOut), Modifier.weight(1f))
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        StatMini("النهارده", egp(data.todayOut), Modifier.weight(1f))
-        StatMini("الأسبوع ده", "صرف ${egp(data.weekOut)}\nدخل ${egp(data.weekIn)}", Modifier.weight(1f))
+        StatMini(stringResource(R.string.today), egp(data.todayOut), Modifier.weight(1f))
+        StatMini(stringResource(R.string.this_week), stringResource(R.string.week_spent_income, egp(data.weekOut), egp(data.weekIn)), Modifier.weight(1f))
     }
-    Text("من السبت ${data.weekStart.dayOfMonth} ${arabicMonths[data.weekStart.monthValue - 1]} للجمعة ${data.weekEnd.dayOfMonth} ${arabicMonths[data.weekEnd.monthValue - 1]}",
+    Text(stringResource(R.string.week_range, data.weekStart.dayOfMonth, monthName(data.weekStart.monthValue), data.weekEnd.dayOfMonth, monthName(data.weekEnd.monthValue)),
         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f), fontSize = 12.sp)
     // رسم بياني 7 أيام — أعمدة بتكبر بأنيميشن
     AppCard {
-        Text("آخر 7 أيام", fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.last_7_days), fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth().height(110.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.Bottom) {
             data.weekBars.forEach { bar ->
@@ -157,14 +162,14 @@ fun OverviewSection(data: OverviewData?) {
     }
     // أكتر حاجة بتصرف عليها
     AppCard {
-        Text("أكتر حاجة بتصرف عليها الشهر ده", fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.top_spending), fontWeight = FontWeight.Bold)
         if (data.ranked.isEmpty()) {
-            Text("لسه مفيش مصاريف الشهر ده.", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
+            Text(stringResource(R.string.no_expenses_this_month), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
         } else {
             data.ranked.forEach { (cat, amt, pct) ->
                 Column(Modifier.padding(vertical = 4.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(cat); Text("${egp(amt)} · $pct%")
+                        Text(displayCategory(cat)); Text("${egp(amt)} · $pct%")
                     }
                     AnimatedProgress(
                         target = if (data.monthOut > 0) amt.toFloat() / data.monthOut.toFloat() else 0f,
@@ -189,7 +194,7 @@ fun ChartBar(bar: DayBar, isToday: Boolean) {
             Modifier.size(22.dp, h.dp).clip(RoundedCornerShape(6.dp))
                 .background(if (isToday) Amber else Green)
         )
-        Text(arabicWeekdays[bar.date.dayOfWeek.value % 7].take(3), fontSize = 10.sp)
+        Text(weekdayShort(bar.date), fontSize = 10.sp)
         Text("${bar.date.dayOfMonth}", fontSize = 10.sp, fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal)
     }
 }
@@ -212,32 +217,32 @@ fun BudgetsSection(
     spentByCat: Map<String, Long>,
     usedCats: List<String>
 ) {
-    var expanded by remember { mutableStateOf(true) }
     var category by remember { mutableStateOf("") }
     var limit by remember { mutableStateOf("") }
     val suggestions = remember(usedCats) { (expenseCategories + usedCats).distinct() }
 
-    CollapsibleSection("ميزانيات الشهر", expanded, { expanded = !expanded }) {
+    SectionTitle(stringResource(R.string.monthly_budgets))
+    Column {
         AppCard {
-            Text("تصنيف جديد أو اختر من الاقتراحات:", fontSize = 13.sp)
-            FlowRow { suggestions.forEach { Chip(it, category == it) { category = it } } }
-            OutlinedTextField(value = category, onValueChange = { category = it }, label = { Text("التصنيف") }, modifier = Modifier.fillMaxWidth())
+            Text(stringResource(R.string.budget_category_hint), fontSize = 13.sp)
+            FlowRow { suggestions.forEach { Chip(displayCategory(it), category == it) { category = it } } }
+            OutlinedTextField(value = displayCategory(category), onValueChange = { category = canonicalCategory(it) }, label = { Text(stringResource(R.string.category)) }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(
                 value = limit, onValueChange = { limit = it.filter { c -> c.isDigit() || c == '.' } },
-                label = { Text("الحد الشهري (ج.م)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                label = { Text(stringResource(R.string.monthly_limit_egp)) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(8.dp))
             Button(
                 onClick = {
                     val l = parseMoneyToPiasters(limit)
-                    if (category.isNotBlank() && l != null && l > 0) { vm.saveBudget(category.trim(), l); category = ""; limit = "" }
+                    if (category.isNotBlank() && l != null && l > 0) { vm.saveBudget(canonicalCategory(category), l); category = ""; limit = "" }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = Green), modifier = Modifier.fillMaxWidth()
-            ) { Text("حفظ الميزانية") }
+            ) { Text(stringResource(R.string.save_budget)) }
         }
         if (budgets.isEmpty()) {
-            AppCard { Text("لسه محددتش أي ميزانية للشهر ده — ضيف أول ميزانية من فوق.", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)) }
+            AppCard { Text(stringResource(R.string.no_budgets), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)) }
         } else {
             budgets.forEach { b ->
                 val spent = spentByCat[b.category] ?: 0L
@@ -245,8 +250,8 @@ fun BudgetsSection(
                 val remaining = b.monthlyLimit - spent
                 AppCard {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(b.category, fontWeight = FontWeight.Bold)
-                        IconButton(onClick = { vm.deleteBudget(b) }) { Icon(Icons.Default.Delete, contentDescription = "حذف") }
+                        Text(displayCategory(b.category), fontWeight = FontWeight.Bold)
+                        IconButton(onClick = { vm.deleteBudget(b) }) { Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete)) }
                     }
                     Text("${egp(spent)} / ${egp(b.monthlyLimit)}")
                     AnimatedProgress(
@@ -255,9 +260,9 @@ fun BudgetsSection(
                         color = if (pct >= 1) Red else if (pct >= 0.8) Amber else Green
                     )
                     when {
-                        pct >= 1 -> Text("عدّيت الميزانية بـ ${egp(-remaining)}", color = Red, fontWeight = FontWeight.Bold)
-                        pct >= 0.8 -> Text("قربت تخلّصها — فاضل ${egp(remaining)}", color = Amber, fontWeight = FontWeight.Bold)
-                        else -> Text("فاضل ${egp(remaining)}", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
+                        pct >= 1 -> Text(stringResource(R.string.over_budget, egp(-remaining)), color = Red, fontWeight = FontWeight.Bold)
+                        pct >= 0.8 -> Text(stringResource(R.string.nearly_over_budget, egp(remaining)), color = Amber, fontWeight = FontWeight.Bold)
+                        else -> Text(stringResource(R.string.amount_left, egp(remaining)), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
                     }
                 }
             }
@@ -268,40 +273,40 @@ fun BudgetsSection(
 // ---------- Subscriptions ----------
 @Composable
 fun SubscriptionsSection(vm: ExpenseTrackerViewModel, subs: List<Subscription>, suggestions: List<SubscriptionSuggestion>) {
-    var expanded by remember { mutableStateOf(true) }
     var editing by remember { mutableStateOf<Subscription?>(null) }
     var showForm by remember { mutableStateOf(false) }
     var prefill by remember { mutableStateOf<SubscriptionSuggestion?>(null) }
     val today = LocalDate.now()
 
-    CollapsibleSection("الاشتراكات المتكررة", expanded, { expanded = !expanded }) {
+    SectionTitle(stringResource(R.string.recurring_subscriptions))
+    Column {
         Button(onClick = { prefill = null; editing = null; showForm = true }, colors = ButtonDefaults.buttonColors(containerColor = Green)) {
-            Text("+ اشتراك")
+            Text(stringResource(R.string.add_subscription))
         }
         if (subs.isEmpty()) {
-            AppCard { Text("لسه مفيش اشتراكات متتبَّعة — ضيف أول اشتراك من زر +.", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)) }
+            AppCard { Text(stringResource(R.string.no_subscriptions), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)) }
         } else {
             subs.forEach { s ->
                 val next = parseDate(s.nextRenewalDate)
                 val days = ChronoUnit.DAYS.between(today, next)
                 val badge = when {
-                    days < 0 -> "عدّى ميعاد التجديد"
-                    days == 0L -> "بيجدد النهاردة"
-                    days == 1L -> "بيجدد بكره"
-                    else -> "فاضل $days يوم"
+                    days < 0 -> stringResource(R.string.renewal_overdue)
+                    days == 0L -> stringResource(R.string.renews_today)
+                    days == 1L -> stringResource(R.string.renews_tomorrow)
+                    else -> pluralStringResource(R.plurals.days_left, days.toInt(), days.toInt())
                 }
                 val badgeColor = if (days <= 7) Amber else Green
                 AppCard {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Column(Modifier.weight(1f)) {
                             Text(s.name, fontWeight = FontWeight.Bold)
-                            Text("${egp(s.amount)} · ${if (s.cycle == "monthly") "شهري" else "سنوي"}")
-                            Text("التجديد الجاي: ${arabicDate(next)}")
+                            Text("${egp(s.amount)} · ${stringResource(if (s.cycle == "monthly") R.string.monthly else R.string.yearly)}")
+                            Text(stringResource(R.string.next_renewal, localizedDate(next)))
                             Text(badge, color = badgeColor, fontWeight = FontWeight.Bold)
                         }
                         Column {
-                            IconButton(onClick = { editing = s; showForm = true }) { Icon(Icons.Default.Edit, contentDescription = "تعديل") }
-                            IconButton(onClick = { vm.deleteSubscription(s) }) { Icon(Icons.Default.Delete, contentDescription = "حذف") }
+                            IconButton(onClick = { editing = s; showForm = true }) { Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.edit)) }
+                            IconButton(onClick = { vm.deleteSubscription(s) }) { Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete)) }
                         }
                     }
                 }
@@ -309,12 +314,12 @@ fun SubscriptionsSection(vm: ExpenseTrackerViewModel, subs: List<Subscription>, 
         }
         if (suggestions.isNotEmpty()) {
             AppCard {
-                Text("لقينا خصومات متكررة شبه اشتراكات", fontWeight = FontWeight.Bold)
-                Text("نفس التاجر ونفس المبلغ اتكرروا في شهرين مختلفين أو أكتر:", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
+                Text(stringResource(R.string.detected_subscriptions), fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.detected_subscriptions_desc), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
                 suggestions.forEach { sug ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("${sug.name} — ${egp(sug.amount)}\n${sug.months.size} شهور: ${sug.months.joinToString("، ")}", modifier = Modifier.weight(1f))
-                        Button(onClick = { prefill = sug; editing = null; showForm = true }, colors = ButtonDefaults.buttonColors(containerColor = Green)) { Text("تتبّع") }
+                        Text(pluralStringResource(R.plurals.suggestion_line, sug.months.size, sug.name, egp(sug.amount), sug.months.size, sug.months.joinToString(", ")), modifier = Modifier.weight(1f))
+                        Button(onClick = { prefill = sug; editing = null; showForm = true }, colors = ButtonDefaults.buttonColors(containerColor = Green)) { Text(stringResource(R.string.track)) }
                     }
                 }
             }
@@ -333,17 +338,17 @@ fun SubscriptionDialog(vm: ExpenseTrackerViewModel, existing: Subscription?, pre
     var next by remember { mutableStateOf(parseDate(existing?.nextRenewalDate ?: LocalDate.now().plusMonths(1).toString())) }
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text(if (existing != null) "تعديل الاشتراك" else "اشتراك جديد") },
+        title = { Text(stringResource(if (existing != null) R.string.edit_subscription else R.string.new_subscription)) },
         text = {
             Column {
-                OutlinedTextField(name, { name = it }, label = { Text("اسم الاشتراك") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.subscription_name)) }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(
                     amount, { amount = it.filter { c -> c.isDigit() || c == '.' } },
-                    label = { Text("المبلغ (ج.م)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    label = { Text(stringResource(R.string.amount_egp)) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth()
                 )
-                Row { Chip("شهري", cycle == "monthly") { cycle = "monthly" }; Chip("سنوي", cycle == "yearly") { cycle = "yearly" } }
-                DateField("التجديد الجاي", next) { next = it }
+                Row { Chip(stringResource(R.string.monthly), cycle == "monthly") { cycle = "monthly" }; Chip(stringResource(R.string.yearly), cycle == "yearly") { cycle = "yearly" } }
+                DateField(nextRenewalLabel(), next) { next = it }
             }
         },
         confirmButton = {
@@ -354,25 +359,25 @@ fun SubscriptionDialog(vm: ExpenseTrackerViewModel, existing: Subscription?, pre
                     else vm.addSubscription(Subscription(accountId = vm.selectedAccountId.value, name = name.trim(), amount = a, cycle = cycle, nextRenewalDate = next.toString()))
                     onClose()
                 }
-            }) { Text("حفظ") }
+            }) { Text(stringResource(R.string.save)) }
         },
-        dismissButton = { TextButton(onClick = onClose) { Text("إلغاء") } }
+        dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.cancel)) } }
     )
 }
 
 // ---------- Compare ----------
 @Composable
 fun CompareSection(vm: ExpenseTrackerViewModel) {
-    var expanded by remember { mutableStateOf(true) }
     var monthA by remember { mutableStateOf(YearMonth.now().minusMonths(1)) }
     var monthB by remember { mutableStateOf(YearMonth.now()) }
     var result by remember { mutableStateOf<Triple<MonthSummary, MonthSummary, Map<String, Pair<Long, Long>>>?>(null) }
     val scope = rememberCoroutineScope()
 
-    CollapsibleSection("مقارنة شهر بشهر", expanded, { expanded = !expanded }) {
+    SectionTitle(stringResource(R.string.compare_months))
+    Column {
         AppCard {
-            MonthStepper("الشهر الأول", monthA) { monthA = it }
-            MonthStepper("الشهر التاني", monthB) { monthB = it }
+            MonthStepper(stringResource(R.string.first_month), monthA) { monthA = it }
+            MonthStepper(stringResource(R.string.second_month), monthB) { monthB = it }
             Spacer(Modifier.height(8.dp))
             Button(
                 onClick = {
@@ -380,17 +385,17 @@ fun CompareSection(vm: ExpenseTrackerViewModel) {
                     scope.launch { result = vm.compareMonths(monthA, monthB) }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = Green), modifier = Modifier.fillMaxWidth()
-            ) { Text("قارن") }
+            ) { Text(stringResource(R.string.compare)) }
             result?.let { (a, b, table) ->
                 Spacer(Modifier.height(12.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Column(Modifier.weight(1f)) {
-                        Text(arabicMonthName(monthA), fontWeight = FontWeight.Bold)
-                        Text("صرف: ${egp(a.totalOut)}"); Text("دخل: ${egp(a.totalIn)}"); Text("حركات: ${a.count}")
+                        Text(localizedMonthName(monthA), fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.spent_label, egp(a.totalOut))); Text(stringResource(R.string.income_label, egp(a.totalIn))); Text(stringResource(R.string.movements_label, a.count))
                     }
                     Column(Modifier.weight(1f)) {
-                        Text(arabicMonthName(monthB), fontWeight = FontWeight.Bold)
-                        Text("صرف: ${egp(b.totalOut)}"); Text("دخل: ${egp(b.totalIn)}"); Text("حركات: ${b.count}")
+                        Text(localizedMonthName(monthB), fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.spent_label, egp(b.totalOut))); Text(stringResource(R.string.income_label, egp(b.totalIn))); Text(stringResource(R.string.movements_label, b.count))
                     }
                 }
                 val diff = b.totalOut - a.totalOut
@@ -398,17 +403,17 @@ fun CompareSection(vm: ExpenseTrackerViewModel) {
                 val verdictBg = if (diff <= 0) Green else Red
                 Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(verdictBg.copy(alpha = 0.15f)).padding(12.dp)) {
                     Text(
-                        if (diff <= 0) "صرفت أقل بـ ${egp(-diff)} في ${arabicMonthName(monthB)} عن ${arabicMonthName(monthA)} ✓"
-                        else "صرفت أكتر بـ ${egp(diff)} في ${arabicMonthName(monthB)} عن ${arabicMonthName(monthA)}",
+                        if (diff <= 0) stringResource(R.string.spent_less, egp(-diff), localizedMonthName(monthB), localizedMonthName(monthA))
+                        else stringResource(R.string.spent_more, egp(diff), localizedMonthName(monthB), localizedMonthName(monthA)),
                         color = verdictBg, fontWeight = FontWeight.Bold
                     )
                 }
                 Spacer(Modifier.height(8.dp))
-                Text("التصنيف | ${arabicMonthName(monthA)} | ${arabicMonthName(monthB)} | الفرق", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Text(stringResource(R.string.compare_table_header, localizedMonthName(monthA), localizedMonthName(monthB)), fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 table.entries.sortedByDescending { it.value.second + it.value.first }.forEach { (cat, ab) ->
                     val d = ab.second - ab.first
                     Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(cat, modifier = Modifier.weight(1f))
+                        Text(displayCategory(cat), modifier = Modifier.weight(1f))
                         Text(egp(ab.first), modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
                         Text(egp(ab.second), modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
                         Text(
@@ -428,10 +433,58 @@ fun MonthStepper(label: String, value: YearMonth, onChange: (YearMonth) -> Unit)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         Text(label, fontWeight = FontWeight.Bold)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedButton(onClick = { onChange(value.minusMonths(1)) }) { Text("‹") }
-            Text(arabicMonthName(value), modifier = Modifier.padding(horizontal = 8.dp))
-            OutlinedButton(onClick = { onChange(value.plusMonths(1)) }) { Text("›") }
+            // الأسهم بتتقلب مع اتجاه اللغة: السابق/التالي عكس بعض في RTL و LTR
+            val arabic = com.ahmed.expensetracker.AppLanguage.isArabic
+            OutlinedButton(onClick = { onChange(value.minusMonths(1)) }) { Text(if (arabic) "›" else "‹") }
+            Text(localizedMonthName(value), modifier = Modifier.padding(horizontal = 8.dp))
+            OutlinedButton(onClick = { onChange(value.plusMonths(1)) }) { Text(if (arabic) "‹" else "›") }
         }
     }
 }
 
+
+/** "Next renewal" label without the date argument of R.string.next_renewal. */
+@Composable
+private fun nextRenewalLabel(): String =
+    stringResource(R.string.next_renewal, "").trim().trimEnd(':').trim()
+
+/**
+ * Upcoming commitments summary for the Overview tab: next subscription
+ * renewals (soonest first) plus the next installment due, if any.
+ */
+@Composable
+fun UpcomingCommitmentsCard(subs: List<Subscription>, forecast: InstallmentForecast?) {
+    SectionTitle(stringResource(R.string.upcoming_commitments))
+    AppCard {
+        val upcoming = remember(subs) {
+            subs.sortedBy { parseDate(it.nextRenewalDate) }.take(3)
+        }
+        if (upcoming.isEmpty()) {
+            Text(
+                stringResource(R.string.no_upcoming_subscriptions),
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+            )
+        } else {
+            upcoming.forEach { s ->
+                Text(
+                    stringResource(
+                        R.string.subscription_renews,
+                        s.name, egp(s.amount), localizedDate(parseDate(s.nextRenewalDate))
+                    ),
+                    modifier = Modifier.padding(vertical = 2.dp)
+                )
+            }
+        }
+        if (forecast?.nextItemName != null && forecast.nextDueDate != null) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                stringResource(
+                    R.string.next_installment_line,
+                    forecast.nextItemName, egp(forecast.nextAmount), localizedDate(forecast.nextDueDate)
+                ),
+                fontWeight = FontWeight.Bold,
+                color = Amber
+            )
+        }
+    }
+}

@@ -30,7 +30,11 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
+import com.ahmed.expensetracker.AppLanguage
+import com.ahmed.expensetracker.LocaleHelper
 import com.ahmed.expensetracker.MainActivity
+import com.ahmed.expensetracker.R
+import com.ahmed.expensetracker.displayAccountName
 import com.ahmed.expensetracker.data.AppDatabase
 import com.ahmed.expensetracker.ui.egp
 import java.time.LocalDate
@@ -59,7 +63,9 @@ class ExpenseWidget : GlanceAppWidget() {
         val installmentLine: String,
     )
 
-    private suspend fun loadState(context: Context): WidgetState {
+    private suspend fun loadState(rawContext: Context): WidgetState {
+        // Follow the in-app language choice, not just the device locale.
+        val context = LocaleHelper.wrap(rawContext)
         return runCatching {
             val dao = AppDatabase.get(context).dao()
             val accounts = dao.accountsList()
@@ -69,20 +75,26 @@ class ExpenseWidget : GlanceAppWidget() {
             // الويدجت بيوري اللي بعده، ولو مفيش خالص بيوري مكان فاضي بدل بيانات قديمة.
             val debit = accounts.firstOrNull { !it.isCredit }
             val debitLine = if (debit == null) {
-                "مفيش حساب خصم — افتح التطبيق وضيف حساب"
+                context.getString(R.string.widget_no_debit)
             } else {
                 val t = totals[debit.id]
                 val remaining = debit.openingBalance + (t?.inTotal ?: 0L) - (t?.outTotal ?: 0L)
-                "${debit.name} ${debit.last4} — المتبقي: ${egp(remaining)}"
+                context.getString(
+                    R.string.widget_debit_line,
+                    displayAccountName(debit.name), debit.last4, egp(remaining)
+                )
             }
 
             val credit = accounts.firstOrNull { it.isCredit }
             // Credit is spent-only by design: no balance / remaining shown.
             val creditLine = if (credit == null) {
-                "مفيش حساب كريديت"
+                context.getString(R.string.widget_no_credit)
             } else {
                 val creditSpent = totals[credit.id]?.outTotal ?: 0L
-                "${credit.name} ${credit.last4} — اتصرف: ${egp(creditSpent)}"
+                context.getString(
+                    R.string.widget_credit_line,
+                    displayAccountName(credit.name), credit.last4, egp(creditSpent)
+                )
             }
 
             val next = dao.allInstallments()
@@ -96,25 +108,32 @@ class ExpenseWidget : GlanceAppWidget() {
                 .minByOrNull { it.second }
 
             val installmentLine = if (next == null) {
-                "مفيش أقساط جاية"
+                context.getString(R.string.widget_no_installments)
             } else {
                 val (installment, dueDate) = next
                 val dateText = dueDate.format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
-                "القسط الجاي: ${installment.itemName} — ${egp(installment.monthlyAmount)} — $dateText"
+                context.getString(
+                    R.string.widget_next_installment,
+                    installment.itemName, egp(installment.monthlyAmount), dateText
+                )
             }
 
             WidgetState(debitLine, creditLine, installmentLine)
         }.getOrElse {
             WidgetState(
-                cibLine = "افتح التطبيق عشان تشوف حساباتك",
+                cibLine = context.getString(R.string.widget_open_accounts),
                 creditLine = "WalletWise",
-                installmentLine = "افتح التطبيق عشان تشوف الأقساط",
+                installmentLine = context.getString(R.string.widget_open_installments),
             )
         }
     }
 
     @Composable
     private fun WidgetContent(state: WidgetState) {
+      CompositionLocalProvider(
+        androidx.glance.LocalLayoutDirection provides
+            if (AppLanguage.isArabic) LayoutDirection.Rtl else LayoutDirection.Ltr
+      ) {
         Column(
             modifier = GlanceModifier
                 .fillMaxSize()
@@ -170,6 +189,7 @@ class ExpenseWidget : GlanceAppWidget() {
                 maxLines = 2,
             )
         }
+      }
     }
 }
 

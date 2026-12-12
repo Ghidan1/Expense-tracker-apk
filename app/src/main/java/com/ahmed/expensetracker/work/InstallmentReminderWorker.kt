@@ -16,6 +16,7 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.ahmed.expensetracker.LocaleHelper
 import com.ahmed.expensetracker.MainActivity
 import com.ahmed.expensetracker.R
 import com.ahmed.expensetracker.data.AppDatabase
@@ -35,7 +36,8 @@ class InstallmentReminderWorker(
 
     override suspend fun doWork(): Result {
         return try {
-            val context = applicationContext
+            // Follow the in-app language choice for notification text.
+            val context = LocaleHelper.wrap(applicationContext)
             val targetDate = LocalDate.now().plusDays(2)
             val dueSoon = AppDatabase.get(context).dao().allInstallments()
                 .filter { !it.isDone }
@@ -51,11 +53,14 @@ class InstallmentReminderWorker(
                 ensureChannel(context)
                 val dateFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy")
                 dueSoon.forEach { (installment, dueDate) ->
-                    val text = "${installment.itemName} — ${egp(installment.monthlyAmount)}" +
-                        " — يستحق ${dueDate.format(dateFormatter)}"
+                    val text = context.getString(
+                        R.string.notification_text,
+                        installment.itemName, egp(installment.monthlyAmount),
+                        dueDate.format(dateFormatter)
+                    )
                     val notification = NotificationCompat.Builder(context, CHANNEL_ID)
                         .setSmallIcon(R.mipmap.ic_launcher)
-                        .setContentTitle("قسط قرب يستحق")
+                        .setContentTitle(context.getString(R.string.notification_title))
                         .setContentText(text)
                         .setStyle(NotificationCompat.BigTextStyle().bigText(text))
                         .setContentIntent(openAppIntent(context, installment.id))
@@ -84,17 +89,17 @@ class InstallmentReminderWorker(
     private fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        if (manager.getNotificationChannel(CHANNEL_ID) == null) {
-            manager.createNotificationChannel(
-                NotificationChannel(
-                    CHANNEL_ID,
-                    "تنبيهات الأقساط",
-                    NotificationManager.IMPORTANCE_DEFAULT,
-                ).apply {
-                    description = "تنبيه قبل استحقاق القسط بيومين"
-                },
-            )
-        }
+        // Re-creating an existing channel updates its name/description,
+        // so the channel follows a language switch too.
+        manager.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_ID,
+                context.getString(R.string.notification_channel_name),
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply {
+                description = context.getString(R.string.notification_channel_desc)
+            },
+        )
     }
 
     private fun openAppIntent(context: Context, installmentId: Long): PendingIntent {

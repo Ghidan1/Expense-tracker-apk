@@ -1,21 +1,270 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- English (default). Arabic in values-ar/strings.xml — keep keys in sync. -->
     <string name="app_name">WalletWise</string>
-    <string name="accounts">الحسابات</string>
-    <string name="expenses">المصاريف</string>
-    <string name="installments">الأقساط</string>
-    <string name="budgets">الميزانيات</string>
-    <string name="subscriptions">الاشتراكات</string>
-    <string name="sms_import">استيراد SMS</string>
-    <string name="add">إضافة</string>
-    <string name="delete">حذف</string>
-    <string name="cancel">إلغاء</string>
-    <string name="save">حفظ</string>
-    <string name="search_hint">بحث (تاجر / تصنيف)</string>
-    <string name="empty_installments">لسه مفيش أقساط — ضيف أول قسط من زر +</string>
-    <string name="mark_paid">دفعت قسط الشهر ده</string>
-    <string name="paste_sms">الصق رسائل CIB SMS هنا (رسالة في كل سطر)</string>
-    <string name="import_label">استيراد</string>
-    <string name="shortcut_add_expense">إضافة مصروف</string>
-    <string name="widget_description">رصيد CIB والمصروف على الكريديت والقسط الجاي</string>
+    <string name="tab_overview">Overview</string>
+    <string name="tab_movements">Movements</string>
+    <string name="tab_budgets_subs">Budgets &amp; Subscriptions</string>
+    <string name="tab_installments">Installments</string>
+    <string name="accounts">Accounts</string>
+    <string name="add_movement">Add movement</string>
+    <string name="add_from_message">📩 Add from message</string>
+    <string name="add_from_message_plain">Add from message</string>
+    <string name="theme_light">☀ Light</string>
+    <string name="theme_dark">🌙 Dark</string>
+    <string name="spent">Spent</string>
+    <string name="remaining">Remaining</string>
+    <string name="balance_formula">Remaining = account balance + money in − money out</string>
+    <string name="settings">Settings</string>
+    <string name="language">Language</string>
+    <string name="language_arabic">العربية</string>
+    <string name="language_english">English</string>
+    <string name="appearance">Appearance</string>
+    <string name="drawer_hint">Choose an account — the drawer will close and the content will use the full screen width.</string>
+    <string name="linked_card">" · Card %1$s"</string>
+    <string name="selected_account">Selected account</string>
+    <string name="add_account">Add account</string>
+    <string name="add_account_hint">You can add any account or card — bank messages will be routed to it automatically by its last 4 digits.</string>
+    <string name="credit_spent">Spent on credit</string>
+    <string name="account_balance">Account balance</string>
+    <string name="edit_balance">Edit balance</string>
+    <string name="save_balance">Save balance</string>
+    <string name="amount_egp">Amount (EGP)</string>
+    <string name="account_balance_egp">Account balance (EGP)</string>
+    <string name="opening_balance_egp">Opening balance (EGP)</string>
+    <string name="monthly_limit_egp">Monthly limit (EGP)</string>
+    <string name="monthly_installment_egp">Monthly installment (EGP)</string>
+    <string name="credit_mark">Credit</string>
+    <string name="save">Save</string>
+    <string name="cancel">Cancel</string>
+    <string name="delete">Delete</string>
+    <string name="edit">Edit</string>
+    <string name="close">Close</string>
+    <string name="undo">Undo</string>
+    <string name="back">Cancel</string>
+    <string name="ok">OK</string>
+    <string name="choose">Choose</string>
+    <string name="overview_loading">Calculating overview…</string>
+    <string name="total_spent_month">Total spent in %1$s</string>
+    <string name="income_this_month">Income this month</string>
+    <string name="net">Net</string>
+    <string name="today">Today</string>
+    <string name="this_week">This week</string>
+    <string name="week_spent_income">Spent %1$s\nIncome %2$s</string>
+    <string name="week_range">Saturday %1$d %2$s to Friday %3$d %4$s</string>
+    <string name="last_7_days">Last 7 days</string>
+    <string name="top_spending">Top spending this month</string>
+    <string name="no_expenses_this_month">No expenses yet this month.</string>
+    <string name="upcoming_commitments">Upcoming commitments</string>
+    <string name="no_upcoming_subscriptions">No upcoming subscriptions.</string>
+    <string name="subscription_renews">%1$s — %2$s · renews %3$s</string>
+    <string name="installment_forecast_title">Upcoming installment commitments</string>
+    <string name="next_month">Next month</string>
+    <string name="next_3_months">Next 3 months</string>
+    <string name="active_installments">Active installments</string>
+    <string name="next_installment_line">Next installment: %1$s — %2$s on %3$s</string>
+    <string name="reminder_title">Reminder 2 days before each installment</string>
+    <string name="reminder_desc">Get a notification two days before each installment is due, so it never catches you by surprise.</string>
+    <string name="monthly_budgets">Monthly budgets</string>
+    <string name="budget_category_hint">New category, or pick from the suggestions:</string>
+    <string name="category">Category</string>
+    <string name="save_budget">Save budget</string>
+    <string name="no_budgets">No budget set for this month yet — add your first one above.</string>
+    <string name="over_budget">Over budget by %1$s</string>
+    <string name="nearly_over_budget">Almost there — %1$s left</string>
+    <string name="amount_left">%1$s left</string>
+    <string name="recurring_subscriptions">Recurring subscriptions</string>
+    <string name="add_subscription">+ Subscription</string>
+    <string name="no_subscriptions">No subscriptions tracked yet — add your first one with the + button.</string>
+    <string name="renewal_overdue">Renewal date has passed</string>
+    <string name="renews_today">Renews today</string>
+    <string name="renews_tomorrow">Renews tomorrow</string>
+    <string name="monthly">Monthly</string>
+    <string name="yearly">Yearly</string>
+    <string name="next_renewal">Next renewal: %1$s</string>
+    <string name="detected_subscriptions">We found recurring charges that look like subscriptions</string>
+    <string name="detected_subscriptions_desc">The same merchant and amount repeated in two or more different months:</string>
+    <string name="track">Track</string>
+    <string name="edit_subscription">Edit subscription</string>
+    <string name="new_subscription">New subscription</string>
+    <string name="subscription_name">Subscription name</string>
+    <string name="compare_months">Month-over-month comparison</string>
+    <string name="first_month">First month</string>
+    <string name="second_month">Second month</string>
+    <string name="compare">Compare</string>
+    <string name="spent_label">Spent: %1$s</string>
+    <string name="income_label">Income: %1$s</string>
+    <string name="movements_label">Movements: %1$d</string>
+    <string name="spent_less">You spent %1$s less in %2$s than in %3$s ✓</string>
+    <string name="spent_more">You spent %1$s more in %2$s than in %3$s</string>
+    <string name="compare_table_header">Category | %1$s | %2$s | Difference</string>
+    <string name="search_movements">Search movements</string>
+    <string name="filter_all">All</string>
+    <string name="filter_expenses">Expenses only</string>
+    <string name="filter_income">Income only</string>
+    <string name="period_month">This month</string>
+    <string name="period_custom">Custom range</string>
+    <string name="from_date">From</string>
+    <string name="to_date">To</string>
+    <string name="all_categories">All categories</string>
+    <string name="export_import">Export / Import</string>
+    <string name="movements_totals">Spent: %1$s · Income: %2$s</string>
+    <string name="no_matching_movements">No matching movements — try changing your search or filters, or add your first movement with the + button.</string>
+    <string name="day_totals">%1$s — spent %2$s · income %3$s</string>
+    <string name="movement_deleted">Movement deleted</string>
+    <string name="delete_movement_title">Delete this movement?</string>
+    <string name="delete_movement_body">You’ll delete “%1$s” worth %2$s — this can’t be undone.</string>
+    <string name="reference">Ref %1$s</string>
+    <string name="installments_title">Installments — %1$s •••• %2$s</string>
+    <string name="total_monthly_installment">Total monthly installments</string>
+    <string name="total_remaining">Total remaining</string>
+    <string name="paid_so_far">Paid so far</string>
+    <string name="paid_of_total">%1$s\nof %2$s</string>
+    <string name="overall_repayment">Overall repayment</string>
+    <string name="installments_active_done">%1$d active / %2$d finished</string>
+    <string name="new_installment">+ New installment</string>
+    <string name="no_installments">No installments yet — add your first one with the + button.</string>
+    <string name="done">Done ✓</string>
+    <string name="active">Active</string>
+    <string name="installment_amounts">Monthly installment: %1$s · Total: %2$s</string>
+    <string name="first_installment">First installment: %1$s</string>
+    <string name="installment_progress">Paid %1$d of %2$d months (%3$s) · %4$d months left (%5$s)</string>
+    <string name="next_installment">Next installment: %1$s</string>
+    <string name="mark_paid">I paid this month’s installment</string>
+    <string name="delete_installment_title">Delete this installment?</string>
+    <string name="delete_installment_body">You’ll permanently delete the “%1$s” installment — this can’t be undone.</string>
+    <string name="edit_installment">Edit installment</string>
+    <string name="new_installment_title">New installment</string>
+    <string name="item_name">Item name</string>
+    <string name="total_months">Total number of months</string>
+    <string name="months_paid_question">How many months have you paid so far?</string>
+    <string name="first_installment_date">First installment date</string>
+    <string name="note_optional">Note (optional)</string>
+    <string name="installment_total_price">Total price on installments: %1$s</string>
+    <string name="edit_movement">Edit movement</string>
+    <string name="new_movement">New movement</string>
+    <string name="account_label">Account:</string>
+    <string name="expense">Expense</string>
+    <string name="income">Income</string>
+    <string name="category_label">Category:</string>
+    <string name="new_category">+ New category</string>
+    <string name="new_category_name">New category name</string>
+    <string name="description_merchant">Description / merchant (optional)</string>
+    <string name="date">Date</string>
+    <string name="error_amount">Enter a valid amount greater than zero.</string>
+    <string name="error_category">Choose a category or enter a new one.</string>
+    <string name="export_import_title">Export / import JSON backup</string>
+    <string name="export_import_desc">Exporting saves all your data (accounts with opening balances, movements, budgets, subscriptions, and installments) to a JSON file you can move to any device.</string>
+    <string name="export_json">Export JSON backup</string>
+    <string name="import_json">Import JSON backup</string>
+    <string name="import_success">Imported successfully.</string>
+    <string name="import_failed">Invalid file — nothing was saved.</string>
+    <string name="replace_data_title">Replace your data?</string>
+    <string name="replace_data_body">Importing will erase all current data in the app and replace it with the contents of the JSON file. Are you sure?</string>
+    <string name="replace">Replace</string>
+    <string name="edit_account">Edit account</string>
+    <string name="account_name">Account name</string>
+    <string name="account_name_example">e.g. National Bank account</string>
+    <string name="bank_optional">Bank (optional)</string>
+    <string name="bank_example">e.g. CIB, NBE, or QNB</string>
+    <string name="account_type">Account type:</string>
+    <string name="debit_account">Debit account</string>
+    <string name="credit_card">Credit card</string>
+    <string name="credit_note">Credit shows only what you’ve spent — no balance — and the Installments tab appears with it.</string>
+    <string name="last4_label">Last 4 digits of the account/card</string>
+    <string name="linked_last4_label">Last 4 digits of a linked card (optional)</string>
+    <string name="routing_note">These digits are how bank messages are routed to this account automatically in “Add from message”.</string>
+    <string name="error_account_name">Enter a name for the account.</string>
+    <string name="error_last4">The last 4 digits must be exactly 4 digits.</string>
+    <string name="error_linked_last4">The linked card digits must be 4 digits, or leave the field empty.</string>
+    <string name="error_opening_balance">The opening balance isn’t a valid number.</string>
+    <string name="cant_delete_account">You can’t delete this account</string>
+    <string name="cant_delete_account_body">This is the only account in the app, and at least one account must remain. Add another account first if you want to delete “%1$s”.</string>
+    <string name="delete_account_title">Delete account “%1$s”?</string>
+    <string name="delete_account_body">The account (•••• %1$s) and everything that belongs to it will be permanently deleted: its movements, installments, budgets, and subscriptions. This can’t be undone.</string>
+    <string name="delete_permanently">Delete permanently</string>
+    <string name="sms_intro">Paste your bank messages here — each message is routed automatically to its account by the last 4 digits, and you’ll see a preview before saving. Separate messages with a blank line.</string>
+    <string name="bank_messages">Bank messages</string>
+    <string name="sms_example">Your credit card ending with#7900 was charged for EGP 120.00 at PAYMOB-swvl on 19/11/26 at 08:24. Ref: 5cc4cc02</string>
+    <string name="paste">Paste</string>
+    <string name="preview">Preview</string>
+    <string name="no_messages_in_text">There are no messages in this text.</string>
+    <string name="couldnt_read_message">We couldn’t read this message</string>
+    <string name="duplicate_note">Duplicate — already exists, excluded from saving</string>
+    <string name="choose_account">Choose account:</string>
+    <string name="account_colon">Account:</string>
+    <string name="shortcut_add_expense">Add expense</string>
+    <string name="widget_description">Account balance, credit spending, and next installment</string>
+    <string name="widget_no_debit">No debit account — open the app and add an account</string>
+    <string name="widget_debit_line">%1$s %2$s — remaining: %3$s</string>
+    <string name="widget_no_credit">No credit account</string>
+    <string name="widget_credit_line">%1$s %2$s — spent: %3$s</string>
+    <string name="widget_no_installments">No upcoming installments</string>
+    <string name="widget_next_installment">Next installment: %1$s — %2$s — %3$s</string>
+    <string name="widget_open_accounts">Open the app to see your accounts</string>
+    <string name="widget_open_installments">Open the app to see your installments</string>
+    <string name="notification_title">Installment due soon</string>
+    <string name="notification_text">%1$s — %2$s — due %3$s</string>
+    <string name="notification_channel_name">Installment reminders</string>
+    <string name="notification_channel_desc">Reminder two days before an installment is due</string>
+    <plurals name="movements_month_avg">
+        <item quantity="one">%1$d movement this month · daily average %2$s</item>
+        <item quantity="other">%1$d movements this month · daily average %2$s</item>
+    </plurals>
+    <plurals name="days_left">
+        <item quantity="one">%d day left</item>
+        <item quantity="other">%d days left</item>
+    </plurals>
+    <plurals name="suggestion_line">
+        <item quantity="one">%1$s — %2$s\n%3$d month: %4$s</item>
+        <item quantity="other">%1$s — %2$s\n%3$d months: %4$s</item>
+    </plurals>
+    <plurals name="missing_account">
+        <item quantity="one">%d movement needs an account chosen first (marked “Choose account”).</item>
+        <item quantity="other">%d movements need an account chosen first (marked “Choose account”).</item>
+    </plurals>
+    <plurals name="sms_saved_count">
+        <item quantity="one">Saved %d movement</item>
+        <item quantity="other">Saved %d movements</item>
+    </plurals>
+    <plurals name="sms_skipped_duplicates">
+        <item quantity="one">" · skipped %d duplicate"</item>
+        <item quantity="other">" · skipped %d duplicates"</item>
+    </plurals>
+    <plurals name="save_movements">
+        <item quantity="one">Save %d movement</item>
+        <item quantity="other">Save %d movements</item>
+    </plurals>
+    <string-array name="weekdays">
+        <item>Sunday</item>
+        <item>Monday</item>
+        <item>Tuesday</item>
+        <item>Wednesday</item>
+        <item>Thursday</item>
+        <item>Friday</item>
+        <item>Saturday</item>
+    </string-array>
+    <string-array name="weekdays_short">
+        <item>Sun</item>
+        <item>Mon</item>
+        <item>Tue</item>
+        <item>Wed</item>
+        <item>Thu</item>
+        <item>Fri</item>
+        <item>Sat</item>
+    </string-array>
+    <string-array name="months">
+        <item>January</item>
+        <item>February</item>
+        <item>March</item>
+        <item>April</item>
+        <item>May</item>
+        <item>June</item>
+        <item>July</item>
+        <item>August</item>
+        <item>September</item>
+        <item>October</item>
+        <item>November</item>
+        <item>December</item>
+    </string-array>
 </resources>

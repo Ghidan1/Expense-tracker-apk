@@ -194,41 +194,6 @@ fun SectionTitle(text: String) {
     Text(text, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(top = 20.dp, bottom = 8.dp))
 }
 
-/** عنوان قسم قابل للطي مع سهم بيلف. */
-@Composable
-fun CollapsibleSection(
-    title: String,
-    expanded: Boolean,
-    onToggle: () -> Unit,
-    content: @Composable () -> Unit
-) {
-    val rotation by animateFloatAsState(
-        targetValue = if (expanded) 180f else 0f,
-        animationSpec = tween(300, easing = FastOutSlowInEasing),
-        label = "chevron"
-    )
-    Row(
-        Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 4.dp)
-            .clickable { onToggle() },
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(title, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-        Icon(
-            Icons.Default.KeyboardArrowDown,
-            contentDescription = if (expanded) "طي" else "فتح",
-            modifier = Modifier.graphicsLayer { rotationZ = rotation }
-        )
-    }
-    AnimatedVisibility(
-        visible = expanded,
-        enter = expandVertically(animationSpec = tween(300, easing = FastOutSlowInEasing)) + fadeIn(tween(250)),
-        exit = shrinkVertically(animationSpec = tween(300, easing = FastOutSlowInEasing)) + fadeOut(tween(200))
-    ) {
-        Column { content() }
-    }
-}
-
 @Composable
 fun AppCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Card(
@@ -261,7 +226,7 @@ fun ChipRow(items: List<String>, selected: String, onSelect: (String) -> Unit) {
 fun DateField(label: String, date: LocalDate, maxToday: Boolean = false, onPick: (LocalDate) -> Unit) {
     var show by remember { mutableStateOf(false) }
     OutlinedButton(onClick = { show = true }, modifier = Modifier.fillMaxWidth()) {
-        Text("$label: ${arabicDate(date)}")
+        Text("$label: ${localizedDate(date)}")
     }
     if (show) DatePickerModal(date, maxToday, onPick) { show = false }
 }
@@ -282,9 +247,9 @@ fun DatePickerModal(initial: LocalDate, maxToday: Boolean, onPick: (LocalDate) -
                     onPick(picked)
                 }
                 onClose()
-            }) { Text("اختيار") }
+            }) { Text(androidx.compose.ui.res.stringResource(R.string.choose)) }
         },
-        dismissButton = { TextButton(onClick = onClose) { Text("إلغاء") } }
+        dismissButton = { TextButton(onClick = onClose) { Text(androidx.compose.ui.res.stringResource(R.string.cancel)) } }
     ) { DatePicker(state = state) }
 }
 

@@ -35,7 +35,8 @@ import java.time.YearMonth
 import java.time.temporal.ChronoUnit
 import java.time.temporal.WeekFields
 
-enum class HomeTab { EXPENSES, INSTALLMENTS }
+/** Top tabs (v2.3.0). INSTALLMENTS is only shown for credit accounts. */
+enum class HomeTab { OVERVIEW, MOVEMENTS, BUDGETS_SUBS, INSTALLMENTS }
 
 /** إجماليات حساب واحد (قروش) — من SQL مباشرة. */
 data class AccountTotals(val out: Long, val inn: Long) {
@@ -96,9 +97,14 @@ fun computeFilteredMovements(
     var totalOut = 0L
     var totalIn = 0L
     for (e in expenses) {
-        if (query.isNotBlank() && !e.note.contains(query, ignoreCase = true) && !e.category.contains(query, ignoreCase = true)) continue
+        if (query.isNotBlank() &&
+            !e.note.contains(query, ignoreCase = true) &&
+            !e.category.contains(query, ignoreCase = true) &&
+            !com.ahmed.expensetracker.displayCategory(e.category).contains(query, ignoreCase = true) &&
+            !com.ahmed.expensetracker.displayNote(e.note).contains(query, ignoreCase = true)
+        ) continue
         if (dirFilter != "all" && e.direction != dirFilter) continue
-        if (catFilter != "كل التصنيفات" && e.category != catFilter) continue
+        if (catFilter.isNotEmpty() && e.category != catFilter) continue // "" = all categories
         val d = runCatching { LocalDate.parse(e.date) }.getOrNull() ?: continue
         val inPeriod = when (period) {
             "today" -> d == today
@@ -149,7 +155,7 @@ class ExpenseTrackerViewModel(private val repo: Repository) : ViewModel() {
     private val _selectedAccountId = MutableStateFlow(SeedData.CIB_ACCOUNT_ID)
     val selectedAccountId: StateFlow<Long> = _selectedAccountId
 
-    private val _homeTab = MutableStateFlow(HomeTab.EXPENSES)
+    private val _homeTab = MutableStateFlow(HomeTab.OVERVIEW)
     val homeTab: StateFlow<HomeTab> = _homeTab
 
     init {
@@ -159,7 +165,7 @@ class ExpenseTrackerViewModel(private val repo: Repository) : ViewModel() {
             accounts.collect { list ->
                 if (list.isNotEmpty() && list.none { it.id == _selectedAccountId.value }) {
                     _selectedAccountId.value = list.first().id
-                    if (!list.first().isCredit) _homeTab.value = HomeTab.EXPENSES
+                    _homeTab.value = HomeTab.OVERVIEW
                 }
             }
         }
@@ -182,7 +188,7 @@ class ExpenseTrackerViewModel(private val repo: Repository) : ViewModel() {
     val dirFilter: StateFlow<String> = _dirFilter
     private val _periodFilter = MutableStateFlow("all")
     val periodFilter: StateFlow<String> = _periodFilter
-    private val _catFilter = MutableStateFlow("كل التصنيفات")
+    private val _catFilter = MutableStateFlow("") // "" = all categories
     val catFilter: StateFlow<String> = _catFilter
     private val _fromDate = MutableStateFlow(LocalDate.now().minusDays(30))
     val fromDate: StateFlow<LocalDate> = _fromDate
@@ -374,11 +380,21 @@ class ExpenseTrackerViewModel(private val repo: Repository) : ViewModel() {
             .distinctUntilChanged()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), FilteredMovements(emptyList(), 0L, 0L))
 
+    /** Clears search + all movement filters (on account switch). */
+    fun clearFilters() {
+        _searchQuery.value = ""
+        _dirFilter.value = "all"
+        _periodFilter.value = "all"
+        _catFilter.value = ""
+        _fromDate.value = LocalDate.now().minusDays(30)
+        _toDate.value = LocalDate.now()
+    }
+
     fun selectAccount(id: Long) {
         _selectedAccountId.value = id
-        // الأقساط تظهر فقط مع حسابات الكريديت؛ التبديل لحساب خصم يرجّع لعرض المصاريف
-        val account = accounts.value.firstOrNull { it.id == id }
-        if (account != null && !account.isCredit) _homeTab.value = HomeTab.EXPENSES
+        // تبديل الحساب بيرجع دايمًا لتبويب نظرة عامة ويمسح البحث والفلاتر
+        _homeTab.value = HomeTab.OVERVIEW
+        clearFilters()
     }
 
     // ---------- إدارة الحسابات ----------
@@ -401,8 +417,10 @@ class ExpenseTrackerViewModel(private val repo: Repository) : ViewModel() {
                 if (account.isCredit) account.copy(openingBalance = 0L) else account
             )
             // لو النوع اتغيّر من كريديت لخصم وإحنا على تبويب الأقساط، ارجع للمصاريف
-            if (_selectedAccountId.value == account.id && !account.isCredit) {
-                _homeTab.value = HomeTab.EXPENSES
+            if (_selectedAccountId.value == account.id && !account.isCredit &&
+                _homeTab.value == HomeTab.INSTALLMENTS
+            ) {
+                _homeTab.value = HomeTab.OVERVIEW
             }
             onDone()
         }

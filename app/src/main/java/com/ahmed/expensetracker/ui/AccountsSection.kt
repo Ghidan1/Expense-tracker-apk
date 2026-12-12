@@ -1,5 +1,8 @@
 package com.ahmed.expensetracker.ui
 
+import androidx.compose.ui.res.stringResource
+import com.ahmed.expensetracker.AppLanguage
+
 import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -139,13 +142,17 @@ fun accountAccent(acc: Account): Color = when (acc.id) {
     else -> accountPalette[((acc.id % accountPalette.size) + accountPalette.size).toInt() % accountPalette.size]
 }
 
-/** الاسم المعروض هو اسم الحساب نفسه — تعديله من إدارة الحسابات بيظهر في كل مكان. */
-fun accountDisplayName(acc: Account): String = acc.name
+/**
+ * الاسم المعروض: أسماء الحسابات الجاهزة بتتترجم للعرض بس (المخزّن مبيتغيرش)،
+ * وأي اسم عدّله المستخدم بيظهر زي ما هو في اللغتين.
+ */
+fun accountDisplayName(acc: Account): String = com.ahmed.expensetracker.displayAccountName(acc.name)
 
+@Composable
 private fun accountMark(acc: Account): String = when {
-    acc.isCredit -> "كريديت"
+    acc.isCredit -> stringResource(R.string.credit_mark)
     acc.bank.isNotBlank() -> acc.bank.take(6)
-    else -> acc.name.take(4)
+    else -> accountDisplayName(acc).take(4)
 }
 
 /**
@@ -161,7 +168,11 @@ fun AccountDrawerContent(
     onSelect: (Account) -> Unit,
     onAddAccount: () -> Unit = {},
     onEditAccount: (Account) -> Unit = {},
-    onDeleteAccount: (Account) -> Unit = {}
+    onDeleteAccount: (Account) -> Unit = {},
+    language: String = AppLanguage.ARABIC,
+    onLanguageChange: (String) -> Unit = {},
+    dark: Boolean = false,
+    onToggleDark: () -> Unit = {}
 ) {
     ModalDrawerSheet(
         modifier = Modifier.width(300.dp),
@@ -171,9 +182,9 @@ fun AccountDrawerContent(
             Modifier.padding(horizontal = 16.dp, vertical = 20.dp)
                 .verticalScroll(androidx.compose.foundation.rememberScrollState())
         ) {
-            Text("الحسابات", fontWeight = FontWeight.Bold, fontSize = 22.sp)
+            Text(stringResource(R.string.accounts), fontWeight = FontWeight.Bold, fontSize = 22.sp)
             Text(
-                "اختار حساب — القائمة هتقفل والمحتوى هيبقى بعرض الشاشة كله",
+                stringResource(R.string.drawer_hint),
                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
                 fontSize = 13.sp,
                 modifier = Modifier.padding(top = 4.dp, bottom = 16.dp)
@@ -216,20 +227,17 @@ fun AccountDrawerContent(
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(accountDisplayName(acc), fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            val linked = acc.linkedCardLast4
                             Text(
-                                buildString {
-                                    append("•••• ${acc.last4}")
-                                    val linked = acc.linkedCardLast4
-                                    if (!linked.isNullOrBlank() && linked != acc.last4) {
-                                        append(" · بطاقة $linked")
-                                    }
-                                },
+                                "•••• ${acc.last4}" +
+                                    if (!linked.isNullOrBlank() && linked != acc.last4)
+                                        stringResource(R.string.linked_card, linked) else "",
                                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
                                 fontSize = 12.sp
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                if (acc.isCredit) "اتصرف" else "الباقي",
+                                if (acc.isCredit) stringResource(R.string.spent) else stringResource(R.string.remaining),
                                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
                                 fontSize = 11.sp
                             )
@@ -247,7 +255,7 @@ fun AccountDrawerContent(
                             ) {
                                 Icon(
                                     Icons.Default.Check,
-                                    contentDescription = "الحساب المختار",
+                                    contentDescription = stringResource(R.string.selected_account),
                                     tint = Color(0xFF0F172A),
                                     modifier = Modifier.size(18.dp)
                                 )
@@ -261,12 +269,12 @@ fun AccountDrawerContent(
                         TextButton(onClick = { onEditAccount(acc) }) {
                             Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("تعديل", fontSize = 13.sp)
+                            Text(stringResource(R.string.edit), fontSize = 13.sp)
                         }
                         TextButton(onClick = { onDeleteAccount(acc) }) {
                             Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp), tint = Red)
                             Spacer(Modifier.width(4.dp))
-                            Text("حذف", fontSize = 13.sp, color = Red)
+                            Text(stringResource(R.string.delete), fontSize = 13.sp, color = Red)
                         }
                     }
                 }
@@ -279,14 +287,40 @@ fun AccountDrawerContent(
             ) {
                 Icon(Icons.Default.Add, contentDescription = null)
                 Spacer(Modifier.width(6.dp))
-                Text("إضافة حساب", fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.add_account), fontWeight = FontWeight.Bold)
             }
             Text(
-                "تقدر تضيف أي حساب أو بطاقة — رسايل البنك هتتوجه له تلقائيًا برقم آخر 4 أرقام.",
+                stringResource(R.string.add_account_hint),
                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
                 fontSize = 12.sp,
                 modifier = Modifier.padding(top = 8.dp)
             )
+            // ---------- الإعدادات: اللغة + المظهر ----------
+            Spacer(Modifier.height(20.dp))
+            Text(stringResource(R.string.settings), fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Text(
+                stringResource(R.string.language),
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
+                fontSize = 13.sp,
+                modifier = Modifier.padding(top = 10.dp, bottom = 4.dp)
+            )
+            Row {
+                Chip(stringResource(R.string.language_arabic), language == AppLanguage.ARABIC) {
+                    onLanguageChange(AppLanguage.ARABIC)
+                }
+                Chip(stringResource(R.string.language_english), language == AppLanguage.ENGLISH) {
+                    onLanguageChange(AppLanguage.ENGLISH)
+                }
+            }
+            Text(
+                stringResource(R.string.appearance),
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
+                fontSize = 13.sp,
+                modifier = Modifier.padding(top = 10.dp, bottom = 4.dp)
+            )
+            OutlinedButton(onClick = onToggleDark) {
+                Text(stringResource(if (dark) R.string.theme_light else R.string.theme_dark))
+            }
         }
     }
 }
@@ -295,19 +329,19 @@ fun AccountDrawerContent(
 fun BalanceStrip(acc: Account, totals: AccountTotals, onEditBalance: () -> Unit) {
     AppCard {
         if (acc.isCredit) {
-            Text("اتصرف من الكريديت", fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.credit_spent), fontWeight = FontWeight.Bold)
             AnimatedAmount(totals.out, 26.sp, color = Amber)
         } else {
             val remaining = totals.remaining(acc.openingBalance)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Column { Text("رصيد الحساب", fontSize = 13.sp); Text(egp(acc.openingBalance), fontWeight = FontWeight.Bold) }
-                Column { Text("اتصرف", fontSize = 13.sp); Text(egp(totals.out), fontWeight = FontWeight.Bold, color = Red) }
-                Column { Text("الباقي", fontSize = 13.sp); AnimatedAmount(remaining, 16.sp, color = Green) }
+                Column { Text(stringResource(R.string.account_balance), fontSize = 13.sp); Text(egp(acc.openingBalance), fontWeight = FontWeight.Bold) }
+                Column { Text(stringResource(R.string.spent), fontSize = 13.sp); Text(egp(totals.out), fontWeight = FontWeight.Bold, color = Red) }
+                Column { Text(stringResource(R.string.remaining), fontSize = 13.sp); AnimatedAmount(remaining, 16.sp, color = Green) }
             }
             Spacer(Modifier.height(8.dp))
-            Text("الباقي = رصيد الحساب + الوارد − المصروف", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f), fontSize = 13.sp)
+            Text(stringResource(R.string.balance_formula), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f), fontSize = 13.sp)
             Spacer(Modifier.height(8.dp))
-            OutlinedButton(onClick = onEditBalance, modifier = Modifier.fillMaxWidth()) { Text("تعديل الرصيد") }
+            OutlinedButton(onClick = onEditBalance, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.edit_balance)) }
         }
     }
 }
@@ -318,26 +352,26 @@ fun BalanceStrip(acc: Account, totals: AccountTotals, onEditBalance: () -> Unit)
 @Composable
 fun InstallmentForecastCard(forecast: InstallmentForecast) {
     AppCard {
-        Text("التزامات الأقساط الجاية", fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.installment_forecast_title), fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(4.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Column {
-                Text("الشهر الجاي", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
+                Text(stringResource(R.string.next_month), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
                 AnimatedAmount(forecast.nextMonthAmount, 20.sp, color = Amber)
             }
             Column {
-                Text("الـ 3 شهور الجايين", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
+                Text(stringResource(R.string.next_3_months), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
                 AnimatedAmount(forecast.next3MonthsAmount, 20.sp, color = Amber)
             }
             Column {
-                Text("أقساط شغالة", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
+                Text(stringResource(R.string.active_installments), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
                 Text("${forecast.activeCount}", fontWeight = FontWeight.Bold, fontSize = 20.sp)
             }
         }
         if (forecast.nextItemName != null && forecast.nextDueDate != null) {
             Spacer(Modifier.height(6.dp))
             Text(
-                "أقرب قسط: ${forecast.nextItemName} — ${egp(forecast.nextAmount)} يوم ${arabicDate(forecast.nextDueDate)}",
+                stringResource(R.string.next_installment_line, forecast.nextItemName, egp(forecast.nextAmount), localizedDate(forecast.nextDueDate)),
                 fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
             )
         }

@@ -23,7 +23,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
             <!-- مشاركة نص رسالة بنك إلى WalletWise تفتح "إضافة من رسالة" -->
-            <intent-filter android:label="إضافة من رسالة">
+            <intent-filter android:label="@string/add_from_message_plain">
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
@@ -36,7 +36,7 @@
         <receiver
             android:name=".widget.ExpenseWidgetReceiver"
             android:exported="false"
-            android:label="WalletWise">
+            android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>

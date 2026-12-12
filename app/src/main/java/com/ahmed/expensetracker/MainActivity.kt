@@ -21,8 +21,20 @@ class MainActivity : ComponentActivity() {
     private val openAdd = mutableStateOf(false)
     private val sharedText = mutableStateOf<String?>(null)
 
+    /** Applies the in-app language (Arabic/English) to all resources + layout direction. */
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(LocaleHelper.wrap(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Persist the resolved default language on first launch so it never
+        // flips later (existing installs stay Arabic; fresh installs follow
+        // the device language). Must happen before the database is created.
+        if (LocaleHelper.savedLanguage(this) == null) {
+            LocaleHelper.setLanguage(this, LocaleHelper.resolveLanguage(this))
+        }
+        LocaleHelper.updateShortcut(this)
         openAdd.value = wantsAdd(intent)
         sharedText.value = sharedTextOf(intent)
 

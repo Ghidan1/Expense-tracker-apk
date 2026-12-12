@@ -1,5 +1,10 @@
 package com.ahmed.expensetracker.ui
 
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import com.ahmed.expensetracker.displayCategory
+import com.ahmed.expensetracker.displayNote
+
 import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -142,6 +147,7 @@ fun SmartSmsDialog(
     onClose: () -> Unit
 ) {
     val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
     var text by remember { mutableStateOf(initialText) }
     val preview by vm.smsPreview.collectAsState()
     // اختيارات المستخدم لكل صف: الحساب (قابل للتعديل) وهل الصف داخل في الحفظ
@@ -177,22 +183,18 @@ fun SmartSmsDialog(
                 Modifier.padding(20.dp)
                     .verticalScroll(androidx.compose.foundation.rememberScrollState())
             ) {
-                Text("إضافة من رسالة", fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                Text(stringResource(R.string.add_from_message_plain), fontWeight = FontWeight.Bold, fontSize = 20.sp)
                 Text(
-                    "الصق رسايل البنك هنا — كل رسالة بتتوجه تلقائيًا لحسابها حسب آخر 4 أرقام، " +
-                        "وهتشوف معاينة قبل الحفظ. افصل بين الرسايل بسطر فاضي.",
+                    stringResource(R.string.sms_intro),
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
                     modifier = Modifier.padding(top = 4.dp, bottom = 10.dp)
                 )
                 OutlinedTextField(
                     value = text, onValueChange = { text = it },
-                    label = { Text("رسايل البنك") },
+                    label = { Text(stringResource(R.string.bank_messages)) },
                     placeholder = {
-                        Text(
-                            "Your credit card ending with#7900 was charged for EGP 120.00 at PAYMOB-swvl on 19/11/26 at 08:24. Ref: 5cc4cc02",
-                            fontSize = 12.sp
-                        )
+                        Text(stringResource(R.string.sms_example), fontSize = 12.sp)
                     },
                     modifier = Modifier.fillMaxWidth().height(130.dp)
                 )
@@ -202,20 +204,20 @@ fun SmartSmsDialog(
                 ) {
                     OutlinedButton(onClick = {
                         clipboard.getText()?.text?.let { text = it }
-                    }) { Text("لصق") }
+                    }) { Text(stringResource(R.string.paste)) }
                     Button(
                         onClick = { resultMsg = null; vm.previewSms(text) },
                         enabled = text.isNotBlank(),
                         colors = ButtonDefaults.buttonColors(containerColor = Green),
                         modifier = Modifier.weight(1f)
-                    ) { Text("معاينة", fontWeight = FontWeight.Bold) }
+                    ) { Text(stringResource(R.string.preview), fontWeight = FontWeight.Bold) }
                 }
 
                 val rows = preview
                 if (rows != null) {
                     Spacer(Modifier.height(12.dp))
                     if (rows.isEmpty()) {
-                        Text("مفيش رسايل في النص ده.", fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.no_messages_in_text), fontWeight = FontWeight.Bold)
                     }
                     rows.forEachIndexed { index, row ->
                         SmsPreviewRowCard(
@@ -231,7 +233,7 @@ fun SmartSmsDialog(
                     val missingAccount = includedRows.count { chosenAccount[it] == null }
                     if (missingAccount > 0) {
                         Text(
-                            "في $missingAccount حركة محتاجة تختار حسابها الأول (متعلمة بـ \"اختر الحساب\").",
+                            pluralStringResource(R.plurals.missing_account, missingAccount, missingAccount),
                             color = Red, fontWeight = FontWeight.Bold, fontSize = 13.sp,
                             modifier = Modifier.padding(top = 8.dp)
                         )
@@ -247,7 +249,7 @@ fun SmartSmsDialog(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         OutlinedButton(onClick = onClose, modifier = Modifier.weight(1f)) {
-                            Text(if (resultMsg != null) "إغلاق" else "إلغاء")
+                            Text(stringResource(if (resultMsg != null) R.string.close else R.string.cancel))
                         }
                         Button(
                             onClick = {
@@ -266,9 +268,18 @@ fun SmartSmsDialog(
                                 vm.saveSmsPreview(expenses) { result ->
                                     saving = false
                                     resultMsg = buildString {
-                                        append("اتحفظت ${result.saved} حركة")
+                                        append(
+                                            context.resources.getQuantityString(
+                                                R.plurals.sms_saved_count, result.saved, result.saved
+                                            )
+                                        )
                                         if (result.skippedDuplicates > 0) {
-                                            append(" · اتخطى ${result.skippedDuplicates} مكررة")
+                                            append(
+                                                context.resources.getQuantityString(
+                                                    R.plurals.sms_skipped_duplicates,
+                                                    result.skippedDuplicates, result.skippedDuplicates
+                                                )
+                                            )
                                         }
                                         append(".")
                                     }
@@ -280,7 +291,9 @@ fun SmartSmsDialog(
                             modifier = Modifier.weight(1f)
                         ) {
                             Text(
-                                "حفظ ${includedRows.size} حركة",
+                                pluralStringResource(
+                                    R.plurals.save_movements, includedRows.size, includedRows.size
+                                ),
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -297,7 +310,7 @@ fun SmartSmsDialog(
                         horizontalArrangement = Arrangement.End
                     ) {
                         TextButton(onClick = onClose) {
-                            Text(if (resultMsg != null) "إغلاق" else "إلغاء")
+                            Text(stringResource(if (resultMsg != null) R.string.close else R.string.cancel))
                         }
                     }
                 }
@@ -317,6 +330,9 @@ private fun SmsPreviewRowCard(
     onIncludedChange: (Boolean) -> Unit
 ) {
     val parsed = row.parsed
+    val referenceLabel = stringResource(
+        R.string.reference, parsed?.reference ?: ""
+    )
     Card(
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
         shape = RoundedCornerShape(16.dp),
@@ -332,7 +348,7 @@ private fun SmsPreviewRowCard(
     ) {
         Column(Modifier.padding(12.dp)) {
             if (parsed == null) {
-                Text("معرفناش نقرا الرسالة دي", color = Red, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.couldnt_read_message), color = Red, fontWeight = FontWeight.Bold)
                 Text(
                     row.raw, fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
@@ -342,14 +358,17 @@ private fun SmsPreviewRowCard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = isIncluded, onCheckedChange = onIncludedChange)
                 Column(Modifier.weight(1f)) {
-                    Text(parsed.merchant, fontWeight = FontWeight.Bold)
+                    Text(displayNote(parsed.merchant), fontWeight = FontWeight.Bold)
                     Text(
                         buildString {
-                            append(row.category)
+                            append(displayCategory(row.category))
                             append(" · ")
                             append(parsed.date)
                             if (parsed.time.isNotBlank()) append(" ${parsed.time}")
-                            if (parsed.reference.isNotBlank()) append(" · مرجع ${parsed.reference}")
+                            if (parsed.reference.isNotBlank()) {
+                                append(" · ")
+                                append(referenceLabel)
+                            }
                         },
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
@@ -363,12 +382,12 @@ private fun SmsPreviewRowCard(
             }
             if (row.duplicate) {
                 Text(
-                    "مكررة — موجودة قبل كده، مستبعدة من الحفظ",
+                    stringResource(R.string.duplicate_note),
                     color = Amber, fontWeight = FontWeight.Bold, fontSize = 12.sp
                 )
             }
             Text(
-                if (chosenAccountId == null) "اختر الحساب:" else "الحساب:",
+                stringResource(if (chosenAccountId == null) R.string.choose_account else R.string.account_colon),
                 fontWeight = FontWeight.Bold, fontSize = 13.sp,
                 color = if (chosenAccountId == null) Amber else MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(top = 6.dp)

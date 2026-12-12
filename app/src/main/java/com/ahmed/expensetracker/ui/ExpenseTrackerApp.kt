@@ -1,5 +1,13 @@
 package com.ahmed.expensetracker.ui
 
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.ui.res.stringResource
+import com.ahmed.expensetracker.AppLanguage
+import com.ahmed.expensetracker.LocaleHelper
+import com.ahmed.expensetracker.displayCategory
+import com.ahmed.expensetracker.displayNote
+
 import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -139,12 +147,21 @@ fun ExpenseTrackerApp(
     LaunchedEffect(Unit) {
         vm.setDarkTheme(prefs.getBoolean("dark_theme", false))
     }
+    // اللغة الحالية (عربي/إنجليزي) — التبديل بيحفظ ويعيد إنشاء الشاشة فورًا
+    val language = remember { LocaleHelper.resolveLanguage(context) }
+    val scope = rememberCoroutineScope()
+    fun changeLanguage(newLanguage: String) {
+        if (newLanguage == language) return
+        LocaleHelper.setLanguage(context, newLanguage)
+        LocaleHelper.updateShortcut(context)
+        scope.launch { runCatching { ExpenseWidgetUpdater.updateAll(context) } }
+        (context as? android.app.Activity)?.recreate()
+    }
     // مصدر واحد للبيانات — جامع واحد في الأب، والأقسام بتاخدها باراميتر بدل ما كل قسم يجمع لوحده.
     val accounts by vm.accounts.collectAsState()
     val selectedId by vm.selectedAccountId.collectAsState()
     val selected = accounts.firstOrNull { it.id == selectedId } ?: accounts.firstOrNull()
     val tab by vm.homeTab.collectAsState()
-    val expenses by vm.expenses.collectAsState()
     val budgets by vm.budgets.collectAsState()
     val subscriptions by vm.subscriptions.collectAsState()
     val installments by vm.installments.collectAsState()
@@ -155,7 +172,6 @@ fun ExpenseTrackerApp(
     val usedCats by vm.usedCategories.collectAsState()
     val categorySpend by vm.categorySpendThisMonth.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     // تحديث الويدجت مع أي تغيير في الإجماليات أو الأقساط
     LaunchedEffect(totals, creditInstallments) {
@@ -186,7 +202,13 @@ fun ExpenseTrackerApp(
     var showBalance by remember { mutableStateOf(false) }
     var showExportImport by remember { mutableStateOf(false) }
 
-    androidx.compose.runtime.CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+    // اتجاه الواجهة حسب اللغة: عربي RTL، إنجليزي LTR — الدرج والتبويبات والسحب بيقلبوا معاه
+    val layoutDirection =
+        if (language == AppLanguage.ARABIC) LayoutDirection.Rtl else LayoutDirection.Ltr
+    val movementDeletedMsg = stringResource(R.string.movement_deleted)
+    val undoLabel = stringResource(R.string.undo)
+
+    androidx.compose.runtime.CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
         MaterialTheme(
             colorScheme = if (dark) darkScheme() else lightScheme(),
             typography = MaterialTheme.typography.copy(
@@ -223,157 +245,247 @@ fun ExpenseTrackerApp(
                         onDeleteAccount = { account ->
                             scope.launch { drawerState.close() }
                             deletingAccount = account
+                        },
+                        language = language,
+                        onLanguageChange = { newLanguage ->
+                            scope.launch { drawerState.close() }
+                            changeLanguage(newLanguage)
+                        },
+                        dark = dark,
+                        onToggleDark = {
+                            val nd = !dark
+                            vm.setDarkTheme(nd)
+                            prefs.edit().putBoolean("dark_theme", nd).apply()
                         }
                     )
                 }
             ) {
             Scaffold(
                 snackbarHost = { SnackbarHost(snackbarHostState) },
-                containerColor = MaterialTheme.colorScheme.background,
-                floatingActionButton = {
-                    FloatingActionButton(
-                        onClick = { editingExpense = null; showAdd = true },
-                        containerColor = Green, contentColor = Color.White
-                    ) { Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Add, contentDescription = null); Text("إضافة حركة", fontWeight = FontWeight.Bold)
-                    } }
-                }
+                containerColor = MaterialTheme.colorScheme.background
             ) { padding ->
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 96.dp)
-                ) {
-                    // Header: زرار الحسابات + العنوان + ملخص الحساب المختار + تبديل الثيم
-                    item(key = "header") {
-                        Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                                    Icon(Icons.Default.Menu, contentDescription = "الحسابات")
-                                }
-                                Column(Modifier.weight(1f)) {
-                                    Text("WalletWise", fontWeight = FontWeight.Bold, fontSize = 22.sp)
-                                    Text(arabicDate(today), color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f))
-                                }
-                                OutlinedButton(onClick = {
-                                    val nd = !dark
-                                    vm.setDarkTheme(nd)
-                                    prefs.edit().putBoolean("dark_theme", nd).apply()
-                                }) { Text(if (dark) "☀ فاتح" else "🌙 داكن") }
+                Column(Modifier.fillMaxSize().padding(padding)) {
+                    // ---------- هيدر ثابت: حساب + رصيد/مصروف + إضافة ----------
+                    Column(
+                        Modifier.fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.background)
+                            .padding(horizontal = 16.dp)
+                            .padding(top = 12.dp)
+                    ) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                                Icon(
+                                    Icons.Default.Menu,
+                                    contentDescription = stringResource(R.string.accounts)
+                                )
+                            }
+                            Column(
+                                Modifier.weight(1f)
+                                    .clickable { scope.launch { drawerState.open() } }
+                            ) {
+                                Text(
+                                    selected?.let { accountDisplayName(it) } ?: "WalletWise",
+                                    fontWeight = FontWeight.Bold, fontSize = 19.sp, maxLines = 1
+                                )
+                                Text(
+                                    selected?.let { acc ->
+                                        "•••• ${acc.last4} · " + stringResource(
+                                            if (acc.isCredit) R.string.spent else R.string.remaining
+                                        )
+                                    } ?: localizedDate(today),
+                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
+                                    fontSize = 13.sp, maxLines = 1
+                                )
                             }
                             selected?.let { acc ->
                                 val accTotals = totals[acc.id] ?: AccountTotals(0L, 0L)
-                                val accent = accountAccent(acc)
-                                Row(
-                                    Modifier.fillMaxWidth().padding(top = 10.dp)
-                                        .clip(RoundedCornerShape(16.dp))
-                                        .background(MaterialTheme.colorScheme.surface)
-                                        .clickable { scope.launch { drawerState.open() } }
-                                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Box(
-                                        Modifier.size(12.dp).clip(androidx.compose.foundation.shape.CircleShape).background(accent)
-                                    )
-                                    Spacer(Modifier.width(10.dp))
-                                    Column(Modifier.weight(1f)) {
-                                        Text(accountDisplayName(acc), fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                                        Text(
-                                            "•••• ${acc.last4}" + if (acc.isCredit) " · اتصرف" else " · الباقي",
-                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-                                            fontSize = 12.sp
-                                        )
-                                    }
-                                    AnimatedAmount(
-                                        value = if (acc.isCredit) accTotals.out else accTotals.remaining(acc.openingBalance),
-                                        fontSize = 22.sp,
-                                        color = accent
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    item(key = "smart-sms") {
-                        Button(
-                            onClick = { smsInitialText = ""; showSms = true },
-                            colors = ButtonDefaults.buttonColors(containerColor = Green),
-                            modifier = Modifier.fillMaxWidth().padding(top = 10.dp)
-                        ) {
-                            Text("📩 إضافة من رسالة", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                        }
-                    }
-                    // تبويبات
-                    item(key = "tabs") {
-                        Row(Modifier.padding(top = 8.dp)) {
-                            Chip("المصاريف والحركات", tab == HomeTab.EXPENSES) { vm.setHomeTab(HomeTab.EXPENSES) }
-                            if (selected?.isCredit == true) {
-                                Chip("الأقساط", tab == HomeTab.INSTALLMENTS) { vm.setHomeTab(HomeTab.INSTALLMENTS) }
-                            }
-                        }
-                    }
-                    if (tab == HomeTab.INSTALLMENTS && selected?.isCredit == true) {
-                        item(key = "installments") { InstallmentsSection(installments, vm, seenKeys, selected) }
-                    } else {
-                        selected?.let { acc ->
-                            val accTotals = totals[acc.id] ?: AccountTotals(0L, 0L)
-                            item(key = "balance") { BalanceStrip(acc, accTotals, onEditBalance = { showBalance = true }) }
-                            forecast?.let { f ->
-                                item(key = "forecast") { InstallmentForecastCard(f) }
-                            }
-                            item(key = "reminders") { ReminderToggle() }
-                            item(key = "overview") { OverviewSection(overview) }
-                            item(key = "budgets") { BudgetsSection(vm, budgets, categorySpend, usedCats) }
-                            item(key = "subscriptions") { SubscriptionsSection(vm, subscriptions, suggestions) }
-                            item(key = "compare") { CompareSection(vm) }
-                            item(key = "movements-head") {
-                                MovementsHeader(
-                                    vm = vm, usedCats = usedCats,
-                                    totalOut = filtered.totalOut, totalIn = filtered.totalIn,
-                                    onSms = { smsInitialText = ""; showSms = true },
-                                    onExportImport = { showExportImport = true }
+                                AnimatedAmount(
+                                    value = if (acc.isCredit) accTotals.out
+                                    else accTotals.remaining(acc.openingBalance),
+                                    fontSize = 21.sp,
+                                    color = accountAccent(acc)
                                 )
                             }
-                            if (filtered.rows.isEmpty()) {
-                                item(key = "movements-empty") {
-                                    AppCard { Text("مفيش حركات مطابقة — جرّب تغيّر البحث أو الفلاتر، أو ضيف أول حركة من زر +.", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)) }
+                        }
+                        Row(
+                            Modifier.fillMaxWidth().padding(top = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = { editingExpense = null; showAdd = true },
+                                colors = ButtonDefaults.buttonColors(containerColor = Green),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Default.Add, contentDescription = null)
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    stringResource(R.string.add_movement),
+                                    fontWeight = FontWeight.Bold, maxLines = 1
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = { smsInitialText = ""; showSms = true },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    stringResource(R.string.add_from_message),
+                                    fontWeight = FontWeight.Bold, maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                    // ---------- التبويبات ----------
+                    val tabs = buildList {
+                        add(HomeTab.OVERVIEW to R.string.tab_overview)
+                        add(HomeTab.MOVEMENTS to R.string.tab_movements)
+                        add(HomeTab.BUDGETS_SUBS to R.string.tab_budgets_subs)
+                        if (selected?.isCredit == true) {
+                            add(HomeTab.INSTALLMENTS to R.string.tab_installments)
+                        }
+                    }
+                    val effectiveTab =
+                        if (tab == HomeTab.INSTALLMENTS && selected?.isCredit != true)
+                            HomeTab.OVERVIEW else tab
+                    TabRow(
+                        selectedTabIndex = tabs.indexOfFirst { it.first == effectiveTab }
+                            .coerceAtLeast(0),
+                        containerColor = MaterialTheme.colorScheme.background,
+                        contentColor = Green
+                    ) {
+                        tabs.forEach { (homeTab, labelRes) ->
+                            Tab(
+                                selected = effectiveTab == homeTab,
+                                onClick = { vm.setHomeTab(homeTab) },
+                                text = {
+                                    Text(
+                                        stringResource(labelRes),
+                                        fontSize = 13.sp,
+                                        fontWeight = if (effectiveTab == homeTab)
+                                            FontWeight.Bold else FontWeight.Normal,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 2
+                                    )
                                 }
-                            } else {
-                                items(
-                                    items = filtered.rows,
-                                    key = { row ->
-                                        when (row) {
-                                            is MovementRow.Header -> "h:${row.date}"
-                                            is MovementRow.Item -> "e:${row.expense.id}"
-                                        }
-                                    },
-                                    contentType = { row -> if (row is MovementRow.Header) "header" else "row" }
-                                ) { row ->
-                                    when (row) {
-                                        is MovementRow.Header -> Text(
-                                            "${dayHeading(row.date)} — صرف ${egp(row.out)} · دخل ${egp(row.inn)}",
-                                            fontWeight = FontWeight.Bold, fontSize = 14.sp,
-                                            modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)
-                                        )
-                                        is MovementRow.Item -> MovementRowCard(
-                                            e = row.expense,
-                                            seenKeys = seenKeys,
-                                            modifier = Modifier.animateItem(),
-                                            onEdit = { editingExpense = it },
-                                            onDelete = { deletingExpense = it },
-                                            onSwipeDelete = { e ->
-                                                vm.deleteExpense(e)
-                                                scope.launch {
-                                                    val result = snackbarHostState.showSnackbar(
-                                                        message = "اتحذفت الحركة",
-                                                        actionLabel = "تراجع",
-                                                        withDismissAction = true
-                                                    )
-                                                    if (result == SnackbarResult.ActionPerformed) {
-                                                        vm.restoreExpense(e)
-                                                    }
-                                                }
+                            )
+                        }
+                    }
+                    // ---------- محتوى التبويب ----------
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        val acc = selected
+                        if (acc == null) {
+                            AppCard {
+                                Text(
+                                    stringResource(R.string.overview_loading),
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                                )
+                            }
+                        } else when (effectiveTab) {
+                            HomeTab.OVERVIEW -> LazyColumn(
+                                modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)
+                            ) {
+                                val accTotals = totals[acc.id] ?: AccountTotals(0L, 0L)
+                                item(key = "balance") {
+                                    BalanceStrip(acc, accTotals, onEditBalance = { showBalance = true })
+                                }
+                                item(key = "overview") { OverviewSection(overview) }
+                                forecast?.let { f ->
+                                    item(key = "forecast") { InstallmentForecastCard(f) }
+                                }
+                                item(key = "upcoming") {
+                                    UpcomingCommitmentsCard(subscriptions, forecast)
+                                }
+                                item(key = "reminders") { ReminderToggle() }
+                                item(key = "compare") { CompareSection(vm) }
+                            }
+                            HomeTab.MOVEMENTS -> Column(Modifier.fillMaxSize()) {
+                                // البحث والفلاتر ثابتين فوق القائمة (sticky)
+                                Column(Modifier.padding(horizontal = 16.dp)) {
+                                    MovementsHeader(
+                                        vm = vm, usedCats = usedCats,
+                                        totalOut = filtered.totalOut, totalIn = filtered.totalIn,
+                                        onSms = { smsInitialText = ""; showSms = true },
+                                        onExportImport = { showExportImport = true }
+                                    )
+                                }
+                                LazyColumn(
+                                    modifier = Modifier.weight(1f).fillMaxWidth()
+                                        .padding(horizontal = 16.dp),
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)
+                                ) {
+                                    if (filtered.rows.isEmpty()) {
+                                        item(key = "movements-empty") {
+                                            AppCard {
+                                                Text(
+                                                    stringResource(R.string.no_matching_movements),
+                                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                                                )
                                             }
-                                        )
+                                        }
+                                    } else {
+                                        items(
+                                            items = filtered.rows,
+                                            key = { row ->
+                                                when (row) {
+                                                    is MovementRow.Header -> "h:${row.date}"
+                                                    is MovementRow.Item -> "e:${row.expense.id}"
+                                                }
+                                            },
+                                            contentType = { row ->
+                                                if (row is MovementRow.Header) "header" else "row"
+                                            }
+                                        ) { row ->
+                                            when (row) {
+                                                is MovementRow.Header -> Text(
+                                                    stringResource(
+                                                        R.string.day_totals,
+                                                        dayHeading(row.date), egp(row.out), egp(row.inn)
+                                                    ),
+                                                    fontWeight = FontWeight.Bold, fontSize = 14.sp,
+                                                    modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)
+                                                )
+                                                is MovementRow.Item -> MovementRowCard(
+                                                    e = row.expense,
+                                                    seenKeys = seenKeys,
+                                                    modifier = Modifier.animateItem(),
+                                                    onEdit = { editingExpense = it },
+                                                    onDelete = { deletingExpense = it },
+                                                    onSwipeDelete = { e ->
+                                                        vm.deleteExpense(e)
+                                                        scope.launch {
+                                                            val result = snackbarHostState.showSnackbar(
+                                                                message = movementDeletedMsg,
+                                                                actionLabel = undoLabel,
+                                                                withDismissAction = true
+                                                            )
+                                                            if (result == SnackbarResult.ActionPerformed) {
+                                                                vm.restoreExpense(e)
+                                                            }
+                                                        }
+                                                    }
+                                                )
+                                            }
+                                        }
                                     }
+                                }
+                            }
+                            HomeTab.BUDGETS_SUBS -> LazyColumn(
+                                modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)
+                            ) {
+                                item(key = "budgets") {
+                                    BudgetsSection(vm, budgets, categorySpend, usedCats)
+                                }
+                                item(key = "subscriptions") {
+                                    SubscriptionsSection(vm, subscriptions, suggestions)
+                                }
+                            }
+                            HomeTab.INSTALLMENTS -> LazyColumn(
+                                modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)
+                            ) {
+                                item(key = "installments") {
+                                    InstallmentsSection(installments, vm, seenKeys, acc)
                                 }
                             }
                         }
@@ -403,10 +515,27 @@ fun ExpenseTrackerApp(
             deletingExpense?.let { e ->
                 AlertDialog(
                     onDismissRequest = { deletingExpense = null },
-                    title = { Text("حذف الحركة؟") },
-                    text = { Text("هتحذف \"${e.note.ifBlank { e.category }}\" بقيمة ${egp(e.amount)} — ومش هتقدر ترجّعها.") },
-                    confirmButton = { TextButton(onClick = { vm.deleteExpense(e); deletingExpense = null }) { Text("حذف", color = Red) } },
-                    dismissButton = { TextButton(onClick = { deletingExpense = null }) { Text("تراجع") } }
+                    title = { Text(stringResource(R.string.delete_movement_title)) },
+                    text = {
+                        Text(
+                            stringResource(
+                                R.string.delete_movement_body,
+                                if (e.note.isBlank()) displayCategory(e.category)
+                                else displayNote(e.note),
+                                egp(e.amount)
+                            )
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { vm.deleteExpense(e); deletingExpense = null }) {
+                            Text(stringResource(R.string.delete), color = Red)
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { deletingExpense = null }) {
+                            Text(stringResource(R.string.back))
+                        }
+                    }
                 )
             }
             }
@@ -441,9 +570,9 @@ fun ReminderToggle() {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                Text("تنبيه قبل القسط بيومين", fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.reminder_title), fontWeight = FontWeight.Bold)
                 Text(
-                    "إشعار قبل ميعاد كل قسط بيومين عشان متتفاجئش",
+                    stringResource(R.string.reminder_desc),
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
                 )

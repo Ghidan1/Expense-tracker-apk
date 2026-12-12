@@ -31,7 +31,7 @@ jobs:
         with:
           gradle-version: 8.9
 
-      - name: Unit tests (SMS routing + JSON import accounts)
+      - name: Unit tests (SMS routing + JSON import + localization parity)
         run: gradle testDebugUnitTest --stacktrace
 
       - name: Build debug APK
@@ -58,16 +58,27 @@ jobs:
           tag_name: ${{ github.ref_name }}
           name: WalletWise ${{ github.ref_name }}
           body: |
-            WalletWise ${{ github.ref_name }} — نسخة أندرويد أصلية (Kotlin + Compose + Room)، عربي RTL، شغال من غير إنترنت — 100% محلي، من غير أي صلاحية إنترنت:
+            WalletWise ${{ github.ref_name }} — نسخة أندرويد أصلية (Kotlin + Compose + Room)، عربي وإنجليزي، شغال من غير إنترنت — 100% محلي، من غير أي صلاحية إنترنت:
+            WalletWise ${{ github.ref_name }} — native Android app (Kotlin + Compose + Room), Arabic & English, fully offline and 100% local, with no internet permission:
 
-            الجديد في v2.2.0 — إدارة الحسابات + الإضافة الذكية من الرسائل:
-            - إدارة حسابات كاملة: ضيف أي حساب أو بطاقة (الاسم، البنك، النوع خصم/كريديت، آخر 4 أرقام، بطاقة مرتبطة، رصيد افتتاحي) وعدّله أو احذفه من القائمة الجانبية — الحسابات الجاهزة نفسها قابلة للتعديل والحذف
-            - الكريديت مصروف بس من غير رصيد وتبويب الأقساط بيظهر مع أي حساب كريديت، وكل حساب جديد بياخد لونه تلقائيًا
-            - "إضافة من رسالة": الصق رسايل البنك أو شاركها من تطبيق الرسايل إلى WalletWise — كل رسالة بتتوجه تلقائيًا لحسابها بآخر 4 أرقام، مع معاينة قبل الحفظ (المبلغ، التاجر، التصنيف، الحساب قابل للتعديل، والمكرر مستبعد)
-            - استيراد JSON بقى بينشئ حسابات صاحب الملف زي ما هي — نسخة أي مستخدم بتتنقل كاملة لأي جهاز
-            - الويدجت بيتعامل بهدوء لو حسابه اتحذف
+            الجديد في v2.3.0 — تبويبات فوق + عربي/إنجليزي:
+            - الشاشة بقت تبويبات بدل السكرول الطويل: نظرة عامة / الحركات / الميزانية والاشتراكات / الأقساط (للكريديت بس)، مع هيدر ثابت فيه الحساب والرصيد (أو المصروف للكريديت) وزراير إضافة حركة وإضافة من رسالة — مفيش أقسام بتتطوى خلاص
+            - تبديل الحساب بيرجعك لنظرة عامة ويمسح البحث والفلاتر، والبحث والفلاتر ثابتين فوق قائمة الحركات
+            - نظرة عامة فيها ملخص الالتزامات الجاية (تجديدات الاشتراكات + أقرب قسط) ومقارنة شهر بشهر
+            - اللغة: عربي/إنجليزي من الإعدادات في القائمة الجانبية — بتتطبق فورًا والاتجاه بيقلب RTL/LTR في كل حتة (القائمة، التبويبات، السحب)، والويدجت والاختصار وتنبيهات الأقساط بيتبعوا اختيارك
+            - التصنيفات الجاهزة وأسماء الحسابات الجاهزة بتتترجم للعرض بس — بياناتك المخزّنة زي ما هي من غير أي تغيير، وتصنيفاتك وملحوظاتك بتظهر زي ما كتبتها
+            - كل مميزات v2.2.0 زي ما هي: إدارة الحسابات، إضافة من رسالة بالتوجيه التلقائي والمعاينة، الويدجت، الاختصار، التنبيهات، النسخ الاحتياطي، واستيراد/تصدير JSON بنفس الصيغة
 
-            ثبّت ملف app-debug.apk فوق النسخة اللي عندك — بياناتك محفوظة وبتترحّل تلقائيًا. لو أول مرة: التطبيق بيبدأ فاضي (الحسابات التلاتة الجاهزة بأرصدة صفر) — ظبّط الأرصدة الافتتاحية، أو احذفهم وضيف حساباتك من القائمة الجانبية، أو استورد نسخة JSON لو عندك واحدة.
+            What's new in v2.3.0 — top tabs + Arabic/English:
+            - The home screen is now tabs instead of one long scroll: Overview / Movements / Budgets & Subscriptions / Installments (credit accounts only), with a pinned header showing the account, its balance (or spent total for credit), and Add movement / Add from message actions — no more collapsible sections
+            - Switching accounts returns to Overview and clears search and filters; search and filters stay pinned above the movements list
+            - Overview adds an upcoming-commitments summary (subscription renewals + next installment) and month-over-month comparison
+            - Language: switch between Arabic and English in Settings in the drawer — it applies immediately and flips the layout RTL/LTR everywhere (drawer, tabs, swipe), and the widget, launcher shortcut, and installment reminders follow your choice
+            - Default categories and seed account names are translated for display only — your stored data is unchanged, and your own categories and notes appear exactly as you wrote them
+            - Everything from v2.2.0 is preserved: account management, Add from message with automatic routing and preview, widget, shortcut, reminders, backup, and JSON import/export in the same format
+
+            ثبّت ملف app-debug.apk فوق النسخة اللي عندك — بياناتك محفوظة وبتترحّل تلقائيًا، واللغة هتفضل عربي زي ما هي لحد ما تبدّلها بنفسك من الإعدادات. لو أول مرة: التطبيق بيبدأ فاضي (الحسابات التلاتة الجاهزة بأرصدة صفر) وبلغة موبايلك — ظبّط الأرصدة الافتتاحية، أو احذفهم وضيف حساباتك من القائمة الجانبية، أو استورد نسخة JSON لو عندك واحدة.
+            Install app-debug.apk over your current version — your data is preserved and migrated automatically, and the language stays Arabic until you switch it yourself in Settings. First install: the app starts empty (three ready-made accounts with zero balances) in your phone's language — set the opening balances, delete them and add your own accounts from the drawer, or import a JSON backup if you have one.
           files: |
             app/build/outputs/apk/debug/app-debug.apk
           fail_on_unmatched_files: true

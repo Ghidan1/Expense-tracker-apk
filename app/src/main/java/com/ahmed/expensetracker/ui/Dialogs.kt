@@ -1,5 +1,9 @@
 package com.ahmed.expensetracker.ui
 
+import androidx.compose.ui.res.stringResource
+import com.ahmed.expensetracker.canonicalCategory
+import com.ahmed.expensetracker.displayCategory
+
 import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -134,59 +138,61 @@ fun AddEditExpenseDialog(vm: ExpenseTrackerViewModel, existing: Expense?, accoun
     var note by remember { mutableStateOf(existing?.note ?: "") }
     var date by remember { mutableStateOf(parseDate(existing?.date ?: LocalDate.now().toString())) }
     var error by remember { mutableStateOf<String?>(null) }
+    val errorAmount = stringResource(R.string.error_amount)
+    val errorCategory = stringResource(R.string.error_category)
     val presets = if (direction == "out") expenseCategories else incomeCategories
     val chips = remember(direction, usedCats) { (presets + usedCats).distinct() }
 
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text(if (existing != null) "تعديل الحركة" else "حركة جديدة") },
+        title = { Text(stringResource(if (existing != null) R.string.edit_movement else R.string.new_movement)) },
         text = {
             Column {
-                Text("الحساب:", fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.account_label), fontWeight = FontWeight.Bold)
                 FlowRow {
                     accounts.forEach { acc ->
-                        Chip("${acc.name} •••• ${acc.last4}", accountId == acc.id) { accountId = acc.id }
+                        Chip("${accountDisplayName(acc)} •••• ${acc.last4}", accountId == acc.id) { accountId = acc.id }
                     }
                 }
                 Row(Modifier.padding(vertical = 4.dp)) {
-                    Chip("مصروف", direction == "out") { direction = "out"; category = "" }
-                    Chip("دخل", direction == "in") { direction = "in"; category = "" }
+                    Chip(stringResource(R.string.expense), direction == "out") { direction = "out"; category = "" }
+                    Chip(stringResource(R.string.income), direction == "in") { direction = "in"; category = "" }
                 }
                 OutlinedTextField(
                     value = amount, onValueChange = { amount = it.filter { c -> c.isDigit() || c == '.' } },
-                    label = { Text("المبلغ (ج.م)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    label = { Text(stringResource(R.string.amount_egp)) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth()
                 )
-                Text("التصنيف:", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+                Text(stringResource(R.string.category_label), fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
                 FlowRow {
-                    chips.forEach { Chip(it, category == it) { category = it; showCustomCat = false } }
-                    Chip("+ تصنيف جديد", showCustomCat) { showCustomCat = true; category = "" }
+                    chips.forEach { Chip(displayCategory(it), category == it) { category = it; showCustomCat = false } }
+                    Chip(stringResource(R.string.new_category), showCustomCat) { showCustomCat = true; category = "" }
                 }
                 if (showCustomCat) {
-                    OutlinedTextField(customCat, { customCat = it }, label = { Text("اسم التصنيف الجديد") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(customCat, { customCat = it }, label = { Text(stringResource(R.string.new_category_name)) }, modifier = Modifier.fillMaxWidth())
                 }
-                OutlinedTextField(note, { note = it }, label = { Text("الوصف / التاجر (اختياري)") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(note, { note = it }, label = { Text(stringResource(R.string.description_merchant)) }, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(8.dp))
-                DateField("التاريخ", date, maxToday = true) { date = it }
+                DateField(stringResource(R.string.date), date, maxToday = true) { date = it }
                 error?.let { Text(it, color = Red, fontWeight = FontWeight.Bold) }
             }
         },
         confirmButton = {
             TextButton(onClick = {
                 val a = parseMoneyToPiasters(amount)
-                val cat = if (showCustomCat) customCat.trim() else category.trim()
+                val cat = canonicalCategory(if (showCustomCat) customCat else category)
                 when {
-                    a == null || a <= 0 -> error = "اكتب مبلغ صحيح أكبر من صفر."
-                    cat.isBlank() -> error = "اختار تصنيف أو اكتب تصنيف جديد."
+                    a == null || a <= 0 -> error = errorAmount
+                    cat.isBlank() -> error = errorCategory
                     else -> {
                         if (existing != null) vm.updateExpense(existing.copy(accountId = accountId, amount = a, direction = direction, category = cat, note = note.trim(), date = date.toString()), previousCategory = existing.category)
                         else vm.addExpense(Expense(accountId = accountId, amount = a, direction = direction, category = cat, note = note.trim(), date = date.toString()))
                         onClose()
                     }
                 }
-            }) { Text("حفظ") }
+            }) { Text(stringResource(R.string.save)) }
         },
-        dismissButton = { TextButton(onClick = onClose) { Text("إلغاء") } }
+        dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.cancel)) } }
     )
 }
 
@@ -196,15 +202,15 @@ fun BalanceDialog(account: Account, vm: ExpenseTrackerViewModel, onClose: () -> 
     var balance by remember { mutableStateOf(piastersToInput(account.openingBalance)) }
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text("تعديل الرصيد") },
+        title = { Text(stringResource(R.string.edit_balance)) },
         text = {
             Column {
-                Text("الباقي = رصيد الحساب + الوارد − المصروف")
-                Text("${account.name} •••• ${account.last4}", fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.balance_formula))
+                Text("${accountDisplayName(account)} •••• ${account.last4}", fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
                     value = balance, onValueChange = { balance = it.filter { c -> c.isDigit() || c == '.' } },
-                    label = { Text("رصيد الحساب (ج.م)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    label = { Text(stringResource(R.string.account_balance_egp)) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -213,9 +219,9 @@ fun BalanceDialog(account: Account, vm: ExpenseTrackerViewModel, onClose: () -> 
             TextButton(onClick = {
                 parseMoneyToPiasters(balance)?.let { vm.updateOpeningBalance(account, it) }
                 onClose()
-            }) { Text("احفظ الرصيد") }
+            }) { Text(stringResource(R.string.save_balance)) }
         },
-        dismissButton = { TextButton(onClick = onClose) { Text("تراجع") } }
+        dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.back)) } }
     )
 }
 
@@ -227,6 +233,9 @@ fun ExportImportDialog(vm: ExpenseTrackerViewModel, onClose: () -> Unit) {
     var pendingExport by remember { mutableStateOf(false) }
     var pendingImportText by remember { mutableStateOf<String?>(null) }
     var importMsg by remember { mutableStateOf<String?>(null) }
+    var importOk by remember { mutableStateOf(false) }
+    val importSuccess = stringResource(R.string.import_success)
+    val importFailed = stringResource(R.string.import_failed)
     val createLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null && exportJson != null) writeTextToUri(context, uri, exportJson!!)
         pendingExport = false; vm.clearExport()
@@ -239,38 +248,39 @@ fun ExportImportDialog(vm: ExpenseTrackerViewModel, onClose: () -> Unit) {
     }
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text("تصدير / استيراد نسخة JSON") },
+        title = { Text(stringResource(R.string.export_import_title)) },
         text = {
             Column {
-                Text("التصدير بيحفظ كل بياناتك (الحسابات بالأرصدة الافتتاحية، الحركات، الميزانيات، الاشتراكات، الأقساط) في ملف JSON تقدر تنقله لأي جهاز.")
+                Text(stringResource(R.string.export_import_desc))
                 Spacer(Modifier.height(8.dp))
                 Button(onClick = { pendingExport = true; vm.prepareExport() }, colors = ButtonDefaults.buttonColors(containerColor = Green), modifier = Modifier.fillMaxWidth()) {
-                    Text("تصدير نسخة JSON")
+                    Text(stringResource(R.string.export_json))
                 }
                 Spacer(Modifier.height(8.dp))
                 OutlinedButton(onClick = { openLauncher.launch(arrayOf("application/json")) }, modifier = Modifier.fillMaxWidth()) {
-                    Text("استيراد نسخة JSON")
+                    Text(stringResource(R.string.import_json))
                 }
-                importMsg?.let { Text(it, fontWeight = FontWeight.Bold, color = if (it.startsWith("تم")) Green else Red) }
+                importMsg?.let { Text(it, fontWeight = FontWeight.Bold, color = if (importOk) Green else Red) }
             }
         },
-        confirmButton = { TextButton(onClick = onClose) { Text("إغلاق") } },
+        confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.close)) } },
         dismissButton = null
     )
     pendingImportText?.let { json ->
         AlertDialog(
             onDismissRequest = { pendingImportText = null },
-            title = { Text("استبدال البيانات؟") },
-            text = { Text("الاستيراد هيمسح كل البيانات الحالية في التطبيق ويستبدلها بمحتوى ملف JSON. متأكد؟") },
+            title = { Text(stringResource(R.string.replace_data_title)) },
+            text = { Text(stringResource(R.string.replace_data_body)) },
             confirmButton = {
                 TextButton(onClick = {
                     vm.importJsonText(json) { ok ->
-                        importMsg = if (ok) "تم الاستيراد بنجاح." else "ملف غير صالح — متحفظش حاجة."
+                        importOk = ok
+                        importMsg = if (ok) importSuccess else importFailed
                     }
                     pendingImportText = null
-                }) { Text("استبدال", color = Red) }
+                }) { Text(stringResource(R.string.replace), color = Red) }
             },
-            dismissButton = { TextButton(onClick = { pendingImportText = null }) { Text("تراجع") } }
+            dismissButton = { TextButton(onClick = { pendingImportText = null }) { Text(stringResource(R.string.back)) } }
         )
     }
 }

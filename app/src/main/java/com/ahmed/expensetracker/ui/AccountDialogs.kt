@@ -1,5 +1,7 @@
 package com.ahmed.expensetracker.ui
 
+import androidx.compose.ui.res.stringResource
+
 import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -134,7 +136,7 @@ fun AccountFormDialog(
     existing: Account?,
     onClose: () -> Unit
 ) {
-    var name by remember { mutableStateOf(existing?.name ?: "") }
+    var name by remember { mutableStateOf(existing?.let { accountDisplayName(it) } ?: "") }
     var bank by remember { mutableStateOf(existing?.bank ?: "") }
     var kind by remember { mutableStateOf(existing?.kind ?: "debit") }
     var last4 by remember { mutableStateOf(existing?.last4 ?: "") }
@@ -143,55 +145,59 @@ fun AccountFormDialog(
         mutableStateOf(existing?.openingBalance?.let { piastersToInput(it) } ?: "")
     }
     var error by remember { mutableStateOf<String?>(null) }
+    val errorAccountName = stringResource(R.string.error_account_name)
+    val errorLast4 = stringResource(R.string.error_last4)
+    val errorLinkedLast4 = stringResource(R.string.error_linked_last4)
+    val errorOpeningBalance = stringResource(R.string.error_opening_balance)
 
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text(if (existing != null) "تعديل الحساب" else "إضافة حساب") },
+        title = { Text(stringResource(if (existing != null) R.string.edit_account else R.string.add_account)) },
         text = {
             Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
                 OutlinedTextField(
-                    name, { name = it }, label = { Text("اسم الحساب") },
-                    placeholder = { Text("مثال: حساب البنك الأهلي") },
+                    name, { name = it }, label = { Text(stringResource(R.string.account_name)) },
+                    placeholder = { Text(stringResource(R.string.account_name_example)) },
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
-                    bank, { bank = it }, label = { Text("البنك (اختياري)") },
-                    placeholder = { Text("مثال: CIB أو NBE أو QNB") },
+                    bank, { bank = it }, label = { Text(stringResource(R.string.bank_optional)) },
+                    placeholder = { Text(stringResource(R.string.bank_example)) },
                     modifier = Modifier.fillMaxWidth()
                 )
-                Text("نوع الحساب:", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+                Text(stringResource(R.string.account_type), fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
                 FlowRow {
-                    Chip("حساب خصم مباشر", kind == "debit") { kind = "debit" }
-                    Chip("كريديت كارد", kind == "credit") { kind = "credit" }
+                    Chip(stringResource(R.string.debit_account), kind == "debit") { kind = "debit" }
+                    Chip(stringResource(R.string.credit_card), kind == "credit") { kind = "credit" }
                 }
                 if (kind == "credit") {
                     Text(
-                        "الكريديت بيظهر اللي اتصرف بس — من غير رصيد — وتبويب الأقساط بيظهر معاه.",
+                        stringResource(R.string.credit_note),
                         fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
                     )
                 }
                 OutlinedTextField(
                     last4, { last4 = it.filter { c -> c.isDigit() }.take(4) },
-                    label = { Text("آخر 4 أرقام من الحساب/البطاقة") },
+                    label = { Text(stringResource(R.string.last4_label)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     linked, { linked = it.filter { c -> c.isDigit() }.take(4) },
-                    label = { Text("آخر 4 أرقام من بطاقة مرتبطة (اختياري)") },
+                    label = { Text(stringResource(R.string.linked_last4_label)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth()
                 )
                 Text(
-                    "الأرقام دي هي اللي رسايل البنك بتتوجه بيها للحساب تلقائيًا في \"إضافة من رسالة\".",
+                    stringResource(R.string.routing_note),
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
                 )
                 if (kind == "debit") {
                     OutlinedTextField(
                         opening, { opening = it.filter { c -> c.isDigit() || c == '.' } },
-                        label = { Text("الرصيد الافتتاحي (ج.م)") },
+                        label = { Text(stringResource(R.string.opening_balance_egp)) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -203,34 +209,36 @@ fun AccountFormDialog(
             TextButton(onClick = {
                 val openingPiasters = if (opening.isBlank()) 0L else parseMoneyToPiasters(opening)
                 when {
-                    name.isBlank() -> error = "اكتب اسم للحساب."
-                    last4.length != 4 -> error = "آخر 4 أرقام لازم تكون 4 أرقام بالضبط."
+                    name.isBlank() -> error = errorAccountName
+                    last4.length != 4 -> error = errorLast4
                     linked.isNotBlank() && linked.length != 4 ->
-                        error = "أرقام البطاقة المرتبطة لازم تكون 4 أرقام أو سيبها فاضية."
+                        error = errorLinkedLast4
                     kind == "debit" && openingPiasters == null ->
-                        error = "الرصيد الافتتاحي مش رقم صحيح."
+                        error = errorOpeningBalance
                     else -> {
                         val linkedValue = linked.takeIf { it.isNotBlank() }
+                        val finalName = if (existing != null && name.trim() == accountDisplayName(existing))
+                            existing.name else name.trim()
                         if (existing != null) {
                             vm.editAccount(
                                 existing.copy(
-                                    name = name.trim(), bank = bank.trim(), kind = kind,
+                                    name = finalName, bank = bank.trim(), kind = kind,
                                     last4 = last4, linkedCardLast4 = linkedValue,
                                     openingBalance = if (kind == "credit") 0L else (openingPiasters ?: 0L)
                                 )
                             ) { onClose() }
                         } else {
                             vm.addAccount(
-                                name = name.trim(), bank = bank.trim(), kind = kind,
+                                name = finalName, bank = bank.trim(), kind = kind,
                                 last4 = last4, linkedCardLast4 = linkedValue,
                                 openingBalance = if (kind == "credit") 0L else (openingPiasters ?: 0L)
                             ) { onClose() }
                         }
                     }
                 }
-            }) { Text("حفظ") }
+            }) { Text(stringResource(R.string.save)) }
         },
-        dismissButton = { TextButton(onClick = onClose) { Text("إلغاء") } }
+        dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.cancel)) } }
     )
 }
 
@@ -248,32 +256,25 @@ fun DeleteAccountDialog(
     if (accountCount <= 1) {
         AlertDialog(
             onDismissRequest = onClose,
-            title = { Text("مينفعش تحذف الحساب ده") },
+            title = { Text(stringResource(R.string.cant_delete_account)) },
             text = {
-                Text(
-                    "ده الحساب الوحيد اللي في التطبيق، ولازم يفضل حساب واحد على الأقل. " +
-                        "ضيف حساب تاني الأول لو عايز تحذف \"${account.name}\"."
-                )
+                Text(stringResource(R.string.cant_delete_account_body, accountDisplayName(account)))
             },
-            confirmButton = { TextButton(onClick = onClose) { Text("تمام") } }
+            confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.ok)) } }
         )
         return
     }
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text("حذف حساب \"${account.name}\"؟") },
+        title = { Text(stringResource(R.string.delete_account_title, accountDisplayName(account))) },
         text = {
-            Text(
-                "هيتحذف الحساب (•••• ${account.last4}) وكل اللي يخصه نهائيًا: " +
-                    "الحركات، والأقساط، والميزانيات، والاشتراكات بتاعته. " +
-                    "العملية دي مش هتقدر ترجّع فيها."
-            )
+            Text(stringResource(R.string.delete_account_body, account.last4))
         },
         confirmButton = {
             TextButton(onClick = { vm.deleteAccount(account) { onClose() } }) {
-                Text("حذف نهائي", color = Red, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.delete_permanently), color = Red, fontWeight = FontWeight.Bold)
             }
         },
-        dismissButton = { TextButton(onClick = onClose) { Text("تراجع") } }
+        dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.back)) } }
     )
 }

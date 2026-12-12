@@ -1,5 +1,7 @@
 package com.ahmed.expensetracker.ui
 
+import androidx.compose.ui.res.stringResource
+
 import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -138,24 +140,24 @@ fun InstallmentsSection(list: List<Installment>, vm: ExpenseTrackerViewModel, se
     val done = remember(creditList) { creditList.count { it.isDone } }
     val pct = if (totalAll > 0) totalPaid.toDouble() / totalAll.toDouble() else 0.0
 
-    SectionTitle("الأقساط — ${accountDisplayName(account)} •••• ${account.last4}")
+    SectionTitle(stringResource(R.string.installments_title, accountDisplayName(account), account.last4))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        StatMini("مجموع القسط الشهري", egp(totalMonthly), Modifier.weight(1f))
-        StatMini("إجمالي المتبقي", egp(totalRemaining), Modifier.weight(1f))
+        StatMini(stringResource(R.string.total_monthly_installment), egp(totalMonthly), Modifier.weight(1f))
+        StatMini(stringResource(R.string.total_remaining), egp(totalRemaining), Modifier.weight(1f))
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        StatMini("اللي اتدفع لحد دلوقتي", "${egp(totalPaid)}\nمن ${egp(totalAll)}", Modifier.weight(1f))
-        StatMini("نسبة السداد الكلية", "${(pct * 100).toInt()}%", Modifier.weight(1f))
+        StatMini(stringResource(R.string.paid_so_far), stringResource(R.string.paid_of_total, egp(totalPaid), egp(totalAll)), Modifier.weight(1f))
+        StatMini(stringResource(R.string.overall_repayment), "${(pct * 100).toInt()}%", Modifier.weight(1f))
     }
     AnimatedProgress(
         target = pct.toFloat(),
         modifier = Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp))
     )
-    Text("$active قسط شغال / $done خلص", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
+    Text(stringResource(R.string.installments_active_done, active, done), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
     Spacer(Modifier.height(8.dp))
-    Button(onClick = { editing = null; showForm = true }, colors = ButtonDefaults.buttonColors(containerColor = Green)) { Text("+ قسط جديد") }
+    Button(onClick = { editing = null; showForm = true }, colors = ButtonDefaults.buttonColors(containerColor = Green)) { Text(stringResource(R.string.new_installment)) }
     if (creditList.isEmpty()) {
-        AppCard { Text("لسه مفيش أقساط — ضيف أول قسط من زر +.", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)) }
+        AppCard { Text(stringResource(R.string.no_installments), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)) }
     }
     creditList.forEach { inst ->
         key(inst.id) {
@@ -172,13 +174,13 @@ fun InstallmentsSection(list: List<Installment>, vm: ExpenseTrackerViewModel, se
             Column(Modifier.padding(16.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(inst.itemName, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                    Text(if (inst.isDone) "خلص ✓" else "شغال", color = if (inst.isDone) Green else Amber, fontWeight = FontWeight.Bold)
+                    Text(stringResource(if (inst.isDone) R.string.done else R.string.active), color = if (inst.isDone) Green else Amber, fontWeight = FontWeight.Bold)
                 }
                 if (inst.note.isNotBlank()) Text(inst.note, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
-                Text("القسط الشهري: ${egp(inst.monthlyAmount)} · الإجمالي: ${egp(inst.totalAmount)}")
-                Text("أول قسط: ${arabicDate(parseDate(inst.firstInstallmentDate))}")
-                Text("اتدفع ${inst.monthsPaid} من ${inst.totalMonths} شهر (${egp(inst.paidAmount)}) · فاضل ${inst.remainingMonths} شهر (${egp(inst.remainingAmount)})")
-                Text("القسط الجاي: ${arabicDate(parseDate(vm.nextInstallmentDate(inst)))}")
+                Text(stringResource(R.string.installment_amounts, egp(inst.monthlyAmount), egp(inst.totalAmount)))
+                Text(stringResource(R.string.first_installment, localizedDate(parseDate(inst.firstInstallmentDate))))
+                Text(stringResource(R.string.installment_progress, inst.monthsPaid, inst.totalMonths, egp(inst.paidAmount), inst.remainingMonths, egp(inst.remainingAmount)))
+                Text(stringResource(R.string.next_installment, localizedDate(parseDate(vm.nextInstallmentDate(inst)))))
                 AnimatedProgress(
                     target = inst.progress,
                     modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
@@ -187,10 +189,10 @@ fun InstallmentsSection(list: List<Installment>, vm: ExpenseTrackerViewModel, se
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (!inst.isDone) {
-                        Button(onClick = { vm.markInstallmentPaid(inst) }, colors = ButtonDefaults.buttonColors(containerColor = Green)) { Text("دفعت قسط الشهر ده") }
+                        Button(onClick = { vm.markInstallmentPaid(inst) }, colors = ButtonDefaults.buttonColors(containerColor = Green)) { Text(stringResource(R.string.mark_paid)) }
                     }
-                    OutlinedButton(onClick = { editing = inst; showForm = true }) { Text("تعديل") }
-                    TextButton(onClick = { deleting = inst }) { Text("حذف", color = Red) }
+                    OutlinedButton(onClick = { editing = inst; showForm = true }) { Text(stringResource(R.string.edit)) }
+                    TextButton(onClick = { deleting = inst }) { Text(stringResource(R.string.delete), color = Red) }
                 }
             }
         }
@@ -200,10 +202,10 @@ fun InstallmentsSection(list: List<Installment>, vm: ExpenseTrackerViewModel, se
     deleting?.let { inst ->
         AlertDialog(
             onDismissRequest = { deleting = null },
-            title = { Text("حذف القسط؟") },
-            text = { Text("هتحذف قسط \"${inst.itemName}\" نهائيًا ومش هتقدر ترجّعه.") },
-            confirmButton = { TextButton(onClick = { vm.deleteInstallment(inst); deleting = null }) { Text("حذف", color = Red) } },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text("تراجع") } }
+            title = { Text(stringResource(R.string.delete_installment_title)) },
+            text = { Text(stringResource(R.string.delete_installment_body, inst.itemName)) },
+            confirmButton = { TextButton(onClick = { vm.deleteInstallment(inst); deleting = null }) { Text(stringResource(R.string.delete), color = Red) } },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.back)) } }
         )
     }
 }
@@ -219,17 +221,17 @@ fun InstallmentDialog(vm: ExpenseTrackerViewModel, existing: Installment?, accou
     val total = (parseMoneyToPiasters(monthly) ?: 0L) * (months.toIntOrNull() ?: 0)
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text(if (existing != null) "تعديل القسط" else "قسط جديد") },
+        title = { Text(stringResource(if (existing != null) R.string.edit_installment else R.string.new_installment_title)) },
         text = {
             Column {
-                OutlinedTextField(name, { name = it }, label = { Text("اسم الحاجة") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(monthly, { monthly = it.filter { c -> c.isDigit() || c == '.' } }, label = { Text("القسط الشهري (ج.م)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(months, { months = it.filter { c -> c.isDigit() } }, label = { Text("عدد الشهور الكلي") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(paid, { paid = it.filter { c -> c.isDigit() } }, label = { Text("دفعت كام شهر لحد دلوقتي؟") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
-                DateField("تاريخ أول قسط", first) { first = it }
-                OutlinedTextField(note, { note = it }, label = { Text("ملحوظة (اختياري)") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.item_name)) }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(monthly, { monthly = it.filter { c -> c.isDigit() || c == '.' } }, label = { Text(stringResource(R.string.monthly_installment_egp)) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(months, { months = it.filter { c -> c.isDigit() } }, label = { Text(stringResource(R.string.total_months)) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(paid, { paid = it.filter { c -> c.isDigit() } }, label = { Text(stringResource(R.string.months_paid_question)) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                DateField(stringResource(R.string.first_installment_date), first) { first = it }
+                OutlinedTextField(note, { note = it }, label = { Text(stringResource(R.string.note_optional)) }, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(8.dp))
-                Text("إجمالي سعر الحاجة بالتقسيط: ${egp(total)}", fontWeight = FontWeight.Bold, color = Amber)
+                Text(stringResource(R.string.installment_total_price, egp(total)), fontWeight = FontWeight.Bold, color = Amber)
             }
         },
         confirmButton = {
@@ -241,9 +243,9 @@ fun InstallmentDialog(vm: ExpenseTrackerViewModel, existing: Installment?, accou
                     else vm.addInstallment(Installment(accountId = accountId, itemName = name.trim(), monthlyAmount = m, totalMonths = n, monthsPaid = p, firstInstallmentDate = first.toString(), note = note.trim()))
                     onClose()
                 }
-            }) { Text("حفظ") }
+            }) { Text(stringResource(R.string.save)) }
         },
-        dismissButton = { TextButton(onClick = onClose) { Text("إلغاء") } }
+        dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.cancel)) } }
     )
 }
 

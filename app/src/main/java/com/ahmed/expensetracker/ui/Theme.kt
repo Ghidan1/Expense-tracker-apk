@@ -147,27 +147,45 @@ fun darkScheme() = darkColorScheme(
 )
 
 // ---------- Formatting helpers ----------
-/** تنسيق قروش للعرض: جنيه صحيح من غير كسور، وغير كده خانتين عشريتين. */
-fun egp(piasters: Long): String {
-    val pounds = piasters / 100.0
-    return if (piasters % 100L == 0L) "%,.0f ج.م".format(Locale.US, pounds)
-    else "%,.2f ج.م".format(Locale.US, pounds)
-}
+// egp() itself lives in LocaleHelper.kt (language-aware: ج.م / EGP);
+// this wrapper keeps the existing call sites in the ui package working.
+fun egp(piasters: Long): String = com.ahmed.expensetracker.egp(piasters)
 
 fun egpShort(piasters: Long): String = egp(piasters)
 
-val arabicWeekdays = arrayOf("الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت")
-val arabicMonths = arrayOf(
-    "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
-    "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"
-)
+/** Localized date, e.g. "السبت 12 ديسمبر 2026" / "Saturday 12 December 2026". */
+@androidx.compose.runtime.Composable
+fun localizedDate(d: LocalDate): String {
+    val weekdays = androidx.compose.ui.res.stringArrayResource(R.array.weekdays)
+    val months = androidx.compose.ui.res.stringArrayResource(R.array.months)
+    return "${weekdays[d.dayOfWeek.value % 7]} ${d.dayOfMonth} ${months[d.monthValue - 1]} ${d.year}"
+}
 
-fun arabicDate(d: LocalDate): String = "${arabicWeekdays[d.dayOfWeek.value % 7]} ${d.dayOfMonth} ${arabicMonths[d.monthValue - 1]} ${d.year}"
-fun arabicMonthName(ym: YearMonth): String = "${arabicMonths[ym.monthValue - 1]} ${ym.year}"
-fun dayHeading(d: LocalDate): String = "${arabicWeekdays[d.dayOfWeek.value % 7]} ${d.dayOfMonth} ${arabicMonths[d.monthValue - 1]}"
+@androidx.compose.runtime.Composable
+fun localizedMonthName(ym: YearMonth): String {
+    val months = androidx.compose.ui.res.stringArrayResource(R.array.months)
+    return "${months[ym.monthValue - 1]} ${ym.year}"
+}
+
+@androidx.compose.runtime.Composable
+fun dayHeading(d: LocalDate): String {
+    val weekdays = androidx.compose.ui.res.stringArrayResource(R.array.weekdays)
+    val months = androidx.compose.ui.res.stringArrayResource(R.array.months)
+    return "${weekdays[d.dayOfWeek.value % 7]} ${d.dayOfMonth} ${months[d.monthValue - 1]}"
+}
+
+@androidx.compose.runtime.Composable
+fun monthName(monthValue: Int): String =
+    androidx.compose.ui.res.stringArrayResource(R.array.months)[monthValue - 1]
+
+@androidx.compose.runtime.Composable
+fun weekdayShort(d: LocalDate): String =
+    androidx.compose.ui.res.stringArrayResource(R.array.weekdays_short)[d.dayOfWeek.value % 7]
 
 fun parseDate(s: String): LocalDate = runCatching { LocalDate.parse(s) }.getOrElse { LocalDate.now() }
 
+// Canonical stored category names (Arabic in the DB in both UI languages;
+// displayCategory() translates the label). Never rename these — budgets,
+// learned merchant rules and JSON files match on the stored value.
 val expenseCategories = listOf("أكل وشرب", "مواصلات", "فواتير", "تسوق", "ترفيه", "صحة", "تعليم", "شغل", "أخرى")
 val incomeCategories = listOf("مرتب", "تحويل وارد", "سداد كارت", "استرداد", "أخرى")
-

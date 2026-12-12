@@ -1,5 +1,9 @@
 package com.ahmed.expensetracker.ui
 
+import androidx.compose.ui.res.stringResource
+import com.ahmed.expensetracker.displayCategory
+import com.ahmed.expensetracker.displayNote
+
 import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -138,42 +142,41 @@ fun MovementsHeader(
     val catFilter by vm.catFilter.collectAsState()
     val fromDate by vm.fromDate.collectAsState()
     val toDate by vm.toDate.collectAsState()
-    val cats = remember(usedCats) { listOf("كل التصنيفات") + usedCats }
+    val cats = remember(usedCats) { listOf("") + usedCats } // "" = all categories
 
-    SectionTitle("الحركات")
     AppCard {
         OutlinedTextField(
             value = query, onValueChange = { vm.setSearchQuery(it) },
-            label = { Text("البحث في الحركات") },
+            label = { Text(stringResource(R.string.search_movements)) },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(Modifier.height(8.dp))
         FlowRow {
-            Chip("الكل", dirFilter == "all") { vm.setDirFilter("all") }
-            Chip("مصروفات بس", dirFilter == "out") { vm.setDirFilter("out") }
-            Chip("دخل بس", dirFilter == "in") { vm.setDirFilter("in") }
+            Chip(stringResource(R.string.filter_all), dirFilter == "all") { vm.setDirFilter("all") }
+            Chip(stringResource(R.string.filter_expenses), dirFilter == "out") { vm.setDirFilter("out") }
+            Chip(stringResource(R.string.filter_income), dirFilter == "in") { vm.setDirFilter("in") }
         }
         FlowRow {
-            Chip("الكل", period == "all") { vm.setPeriodFilter("all") }
-            Chip("النهارده", period == "today") { vm.setPeriodFilter("today") }
-            Chip("الأسبوع ده", period == "week") { vm.setPeriodFilter("week") }
-            Chip("الشهر ده", period == "month") { vm.setPeriodFilter("month") }
-            Chip("فترة مخصصة", period == "custom") { vm.setPeriodFilter("custom") }
+            Chip(stringResource(R.string.filter_all), period == "all") { vm.setPeriodFilter("all") }
+            Chip(stringResource(R.string.today), period == "today") { vm.setPeriodFilter("today") }
+            Chip(stringResource(R.string.this_week), period == "week") { vm.setPeriodFilter("week") }
+            Chip(stringResource(R.string.period_month), period == "month") { vm.setPeriodFilter("month") }
+            Chip(stringResource(R.string.period_custom), period == "custom") { vm.setPeriodFilter("custom") }
         }
         if (period == "custom") {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.weight(1f)) { DateField("من", fromDate) { vm.setFromDate(it) } }
-                Box(Modifier.weight(1f)) { DateField("إلى", toDate) { vm.setToDate(it) } }
+                Box(Modifier.weight(1f)) { DateField(stringResource(R.string.from_date), fromDate) { vm.setFromDate(it) } }
+                Box(Modifier.weight(1f)) { DateField(stringResource(R.string.to_date), toDate) { vm.setToDate(it) } }
             }
         }
-        FlowRow { cats.forEach { Chip(it, catFilter == it) { vm.setCatFilter(it) } } }
+        FlowRow { cats.forEach { Chip(if (it.isEmpty()) stringResource(R.string.all_categories) else displayCategory(it), catFilter == it) { vm.setCatFilter(it) } } }
     }
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-        Button(onClick = onSms, colors = ButtonDefaults.buttonColors(containerColor = Green)) { Text("📩 إضافة من رسالة") }
-        OutlinedButton(onClick = onExportImport) { Text("تصدير / استيراد") }
+        Button(onClick = onSms, colors = ButtonDefaults.buttonColors(containerColor = Green)) { Text(stringResource(R.string.add_from_message)) }
+        OutlinedButton(onClick = onExportImport) { Text(stringResource(R.string.export_import)) }
     }
-    Text("صرف: ${egp(totalOut)} · دخل: ${egp(totalIn)}", fontWeight = FontWeight.Bold)
+    Text(stringResource(R.string.movements_totals, egp(totalOut), egp(totalIn)), fontWeight = FontWeight.Bold)
 }
 
 /** صف حركة: سحب للحذف مع تراجع (Snackbar في الشاشة الرئيسية)، ودوس للتعديل. */
@@ -206,7 +209,7 @@ fun MovementRowCard(
                     .padding(horizontal = 20.dp),
                 contentAlignment = Alignment.CenterEnd
             ) {
-                Icon(Icons.Default.Delete, contentDescription = "حذف", tint = Color.White)
+                Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete), tint = Color.White)
             }
         }
     ) {
@@ -222,8 +225,8 @@ fun MovementRowCard(
         ) {
             Row(Modifier.padding(16.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(e.note.ifBlank { e.category }, fontWeight = FontWeight.Bold)
-                    Text("${e.category}${if (e.time.isNotBlank()) " · ${e.time}" else ""}${if (e.reference.isNotBlank()) " · مرجع ${e.reference}" else ""}",
+                    Text(if (e.note.isBlank()) displayCategory(e.category) else displayNote(e.note), fontWeight = FontWeight.Bold)
+                    Text("${displayCategory(e.category)}${if (e.time.isNotBlank()) " · ${e.time}" else ""}${if (e.reference.isNotBlank()) " · " + stringResource(R.string.reference, e.reference) else ""}",
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f), fontSize = 13.sp)
                 }
                 Text(
@@ -231,8 +234,8 @@ fun MovementRowCard(
                     color = if (e.direction == "out") Red else Green, fontWeight = FontWeight.Bold
                 )
                 Column {
-                    IconButton(onClick = { onEdit(e) }) { Icon(Icons.Default.Edit, contentDescription = "تعديل") }
-                    IconButton(onClick = { onDelete(e) }) { Icon(Icons.Default.Delete, contentDescription = "حذف") }
+                    IconButton(onClick = { onEdit(e) }) { Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.edit)) }
+                    IconButton(onClick = { onDelete(e) }) { Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete)) }
                 }
             }
         }

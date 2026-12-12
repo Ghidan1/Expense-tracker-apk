@@ -1,0 +1,291 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Arabic (Egyptian-friendly). English in values/strings.xml — keep keys in sync. -->
+    <string name="app_name">WalletWise</string>
+    <string name="tab_overview">نظرة عامة</string>
+    <string name="tab_movements">الحركات</string>
+    <string name="tab_budgets_subs">الميزانية والاشتراكات</string>
+    <string name="tab_installments">الأقساط</string>
+    <string name="accounts">الحسابات</string>
+    <string name="add_movement">إضافة حركة</string>
+    <string name="add_from_message">📩 إضافة من رسالة</string>
+    <string name="add_from_message_plain">إضافة من رسالة</string>
+    <string name="theme_light">☀ فاتح</string>
+    <string name="theme_dark">🌙 داكن</string>
+    <string name="spent">اتصرف</string>
+    <string name="remaining">الباقي</string>
+    <string name="balance_formula">الباقي = رصيد الحساب + الوارد − المصروف</string>
+    <string name="settings">الإعدادات</string>
+    <string name="language">اللغة</string>
+    <string name="language_arabic">العربية</string>
+    <string name="language_english">English</string>
+    <string name="appearance">المظهر</string>
+    <string name="drawer_hint">اختار حساب — القائمة هتقفل والمحتوى هيبقى بعرض الشاشة كله</string>
+    <string name="linked_card">" · بطاقة %1$s"</string>
+    <string name="selected_account">الحساب المختار</string>
+    <string name="add_account">إضافة حساب</string>
+    <string name="add_account_hint">تقدر تضيف أي حساب أو بطاقة — رسايل البنك هتتوجه له تلقائيًا برقم آخر 4 أرقام.</string>
+    <string name="credit_spent">اتصرف من الكريديت</string>
+    <string name="account_balance">رصيد الحساب</string>
+    <string name="edit_balance">تعديل الرصيد</string>
+    <string name="save_balance">احفظ الرصيد</string>
+    <string name="amount_egp">المبلغ (ج.م)</string>
+    <string name="account_balance_egp">رصيد الحساب (ج.م)</string>
+    <string name="opening_balance_egp">الرصيد الافتتاحي (ج.م)</string>
+    <string name="monthly_limit_egp">الحد الشهري (ج.م)</string>
+    <string name="monthly_installment_egp">القسط الشهري (ج.م)</string>
+    <string name="credit_mark">كريديت</string>
+    <string name="save">حفظ</string>
+    <string name="cancel">إلغاء</string>
+    <string name="delete">حذف</string>
+    <string name="edit">تعديل</string>
+    <string name="close">إغلاق</string>
+    <string name="undo">تراجع</string>
+    <string name="back">تراجع</string>
+    <string name="ok">تمام</string>
+    <string name="choose">اختيار</string>
+    <string name="overview_loading">جارٍ حساب النظرة العامة…</string>
+    <string name="total_spent_month">إجمالي مصروف %1$s</string>
+    <string name="income_this_month">دخل الشهر ده</string>
+    <string name="net">الصافي</string>
+    <string name="today">النهارده</string>
+    <string name="this_week">الأسبوع ده</string>
+    <string name="week_spent_income">صرف %1$s\nدخل %2$s</string>
+    <string name="week_range">من السبت %1$d %2$s للجمعة %3$d %4$s</string>
+    <string name="last_7_days">آخر 7 أيام</string>
+    <string name="top_spending">أكتر حاجة بتصرف عليها الشهر ده</string>
+    <string name="no_expenses_this_month">لسه مفيش مصاريف الشهر ده.</string>
+    <string name="upcoming_commitments">الالتزامات الجاية</string>
+    <string name="no_upcoming_subscriptions">مفيش اشتراكات جاية.</string>
+    <string name="subscription_renews">%1$s — %2$s · التجديد %3$s</string>
+    <string name="installment_forecast_title">التزامات الأقساط الجاية</string>
+    <string name="next_month">الشهر الجاي</string>
+    <string name="next_3_months">الـ 3 شهور الجايين</string>
+    <string name="active_installments">أقساط شغالة</string>
+    <string name="next_installment_line">أقرب قسط: %1$s — %2$s يوم %3$s</string>
+    <string name="reminder_title">تنبيه قبل القسط بيومين</string>
+    <string name="reminder_desc">إشعار قبل ميعاد كل قسط بيومين عشان متتفاجئش</string>
+    <string name="monthly_budgets">ميزانيات الشهر</string>
+    <string name="budget_category_hint">تصنيف جديد أو اختر من الاقتراحات:</string>
+    <string name="category">التصنيف</string>
+    <string name="save_budget">حفظ الميزانية</string>
+    <string name="no_budgets">لسه محددتش أي ميزانية للشهر ده — ضيف أول ميزانية من فوق.</string>
+    <string name="over_budget">عدّيت الميزانية بـ %1$s</string>
+    <string name="nearly_over_budget">قربت تخلّصها — فاضل %1$s</string>
+    <string name="amount_left">فاضل %1$s</string>
+    <string name="recurring_subscriptions">الاشتراكات المتكررة</string>
+    <string name="add_subscription">+ اشتراك</string>
+    <string name="no_subscriptions">لسه مفيش اشتراكات متتبَّعة — ضيف أول اشتراك من زر +.</string>
+    <string name="renewal_overdue">عدّى ميعاد التجديد</string>
+    <string name="renews_today">بيجدد النهاردة</string>
+    <string name="renews_tomorrow">بيجدد بكره</string>
+    <string name="monthly">شهري</string>
+    <string name="yearly">سنوي</string>
+    <string name="next_renewal">التجديد الجاي: %1$s</string>
+    <string name="detected_subscriptions">لقينا خصومات متكررة شبه اشتراكات</string>
+    <string name="detected_subscriptions_desc">نفس التاجر ونفس المبلغ اتكرروا في شهرين مختلفين أو أكتر:</string>
+    <string name="track">تتبّع</string>
+    <string name="edit_subscription">تعديل الاشتراك</string>
+    <string name="new_subscription">اشتراك جديد</string>
+    <string name="subscription_name">اسم الاشتراك</string>
+    <string name="compare_months">مقارنة شهر بشهر</string>
+    <string name="first_month">الشهر الأول</string>
+    <string name="second_month">الشهر التاني</string>
+    <string name="compare">قارن</string>
+    <string name="spent_label">صرف: %1$s</string>
+    <string name="income_label">دخل: %1$s</string>
+    <string name="movements_label">حركات: %1$d</string>
+    <string name="spent_less">صرفت أقل بـ %1$s في %2$s عن %3$s ✓</string>
+    <string name="spent_more">صرفت أكتر بـ %1$s في %2$s عن %3$s</string>
+    <string name="compare_table_header">التصنيف | %1$s | %2$s | الفرق</string>
+    <string name="search_movements">البحث في الحركات</string>
+    <string name="filter_all">الكل</string>
+    <string name="filter_expenses">مصروفات بس</string>
+    <string name="filter_income">دخل بس</string>
+    <string name="period_month">الشهر ده</string>
+    <string name="period_custom">فترة مخصصة</string>
+    <string name="from_date">من</string>
+    <string name="to_date">إلى</string>
+    <string name="all_categories">كل التصنيفات</string>
+    <string name="export_import">تصدير / استيراد</string>
+    <string name="movements_totals">صرف: %1$s · دخل: %2$s</string>
+    <string name="no_matching_movements">مفيش حركات مطابقة — جرّب تغيّر البحث أو الفلاتر، أو ضيف أول حركة من زر +.</string>
+    <string name="day_totals">%1$s — صرف %2$s · دخل %3$s</string>
+    <string name="movement_deleted">اتحذفت الحركة</string>
+    <string name="delete_movement_title">حذف الحركة؟</string>
+    <string name="delete_movement_body">هتحذف \"%1$s\" بقيمة %2$s — ومش هتقدر ترجّعها.</string>
+    <string name="reference">مرجع %1$s</string>
+    <string name="installments_title">الأقساط — %1$s •••• %2$s</string>
+    <string name="total_monthly_installment">مجموع القسط الشهري</string>
+    <string name="total_remaining">إجمالي المتبقي</string>
+    <string name="paid_so_far">اللي اتدفع لحد دلوقتي</string>
+    <string name="paid_of_total">%1$s\nمن %2$s</string>
+    <string name="overall_repayment">نسبة السداد الكلية</string>
+    <string name="installments_active_done">%1$d قسط شغال / %2$d خلص</string>
+    <string name="new_installment">+ قسط جديد</string>
+    <string name="no_installments">لسه مفيش أقساط — ضيف أول قسط من زر +.</string>
+    <string name="done">خلص ✓</string>
+    <string name="active">شغال</string>
+    <string name="installment_amounts">القسط الشهري: %1$s · الإجمالي: %2$s</string>
+    <string name="first_installment">أول قسط: %1$s</string>
+    <string name="installment_progress">اتدفع %1$d من %2$d شهر (%3$s) · فاضل %4$d شهر (%5$s)</string>
+    <string name="next_installment">القسط الجاي: %1$s</string>
+    <string name="mark_paid">دفعت قسط الشهر ده</string>
+    <string name="delete_installment_title">حذف القسط؟</string>
+    <string name="delete_installment_body">هتحذف قسط \"%1$s\" نهائيًا ومش هتقدر ترجّعه.</string>
+    <string name="edit_installment">تعديل القسط</string>
+    <string name="new_installment_title">قسط جديد</string>
+    <string name="item_name">اسم الحاجة</string>
+    <string name="total_months">عدد الشهور الكلي</string>
+    <string name="months_paid_question">دفعت كام شهر لحد دلوقتي؟</string>
+    <string name="first_installment_date">تاريخ أول قسط</string>
+    <string name="note_optional">ملحوظة (اختياري)</string>
+    <string name="installment_total_price">إجمالي سعر الحاجة بالتقسيط: %1$s</string>
+    <string name="edit_movement">تعديل الحركة</string>
+    <string name="new_movement">حركة جديدة</string>
+    <string name="account_label">الحساب:</string>
+    <string name="expense">مصروف</string>
+    <string name="income">دخل</string>
+    <string name="category_label">التصنيف:</string>
+    <string name="new_category">+ تصنيف جديد</string>
+    <string name="new_category_name">اسم التصنيف الجديد</string>
+    <string name="description_merchant">الوصف / التاجر (اختياري)</string>
+    <string name="date">التاريخ</string>
+    <string name="error_amount">اكتب مبلغ صحيح أكبر من صفر.</string>
+    <string name="error_category">اختار تصنيف أو اكتب تصنيف جديد.</string>
+    <string name="export_import_title">تصدير / استيراد نسخة JSON</string>
+    <string name="export_import_desc">التصدير بيحفظ كل بياناتك (الحسابات بالأرصدة الافتتاحية، الحركات، الميزانيات، الاشتراكات، الأقساط) في ملف JSON تقدر تنقله لأي جهاز.</string>
+    <string name="export_json">تصدير نسخة JSON</string>
+    <string name="import_json">استيراد نسخة JSON</string>
+    <string name="import_success">تم الاستيراد بنجاح.</string>
+    <string name="import_failed">ملف غير صالح — متحفظش حاجة.</string>
+    <string name="replace_data_title">استبدال البيانات؟</string>
+    <string name="replace_data_body">الاستيراد هيمسح كل البيانات الحالية في التطبيق ويستبدلها بمحتوى ملف JSON. متأكد؟</string>
+    <string name="replace">استبدال</string>
+    <string name="edit_account">تعديل الحساب</string>
+    <string name="account_name">اسم الحساب</string>
+    <string name="account_name_example">مثال: حساب البنك الأهلي</string>
+    <string name="bank_optional">البنك (اختياري)</string>
+    <string name="bank_example">مثال: CIB أو NBE أو QNB</string>
+    <string name="account_type">نوع الحساب:</string>
+    <string name="debit_account">حساب خصم مباشر</string>
+    <string name="credit_card">كريديت كارد</string>
+    <string name="credit_note">الكريديت بيظهر اللي اتصرف بس — من غير رصيد — وتبويب الأقساط بيظهر معاه.</string>
+    <string name="last4_label">آخر 4 أرقام من الحساب/البطاقة</string>
+    <string name="linked_last4_label">آخر 4 أرقام من بطاقة مرتبطة (اختياري)</string>
+    <string name="routing_note">الأرقام دي هي اللي رسايل البنك بتتوجه بيها للحساب تلقائيًا في \"إضافة من رسالة\".</string>
+    <string name="error_account_name">اكتب اسم للحساب.</string>
+    <string name="error_last4">آخر 4 أرقام لازم تكون 4 أرقام بالضبط.</string>
+    <string name="error_linked_last4">أرقام البطاقة المرتبطة لازم تكون 4 أرقام أو سيبها فاضية.</string>
+    <string name="error_opening_balance">الرصيد الافتتاحي مش رقم صحيح.</string>
+    <string name="cant_delete_account">مينفعش تحذف الحساب ده</string>
+    <string name="cant_delete_account_body">ده الحساب الوحيد اللي في التطبيق، ولازم يفضل حساب واحد على الأقل. ضيف حساب تاني الأول لو عايز تحذف \"%1$s\".</string>
+    <string name="delete_account_title">حذف حساب \"%1$s\"؟</string>
+    <string name="delete_account_body">هيتحذف الحساب (•••• %1$s) وكل اللي يخصه نهائيًا: الحركات، والأقساط، والميزانيات، والاشتراكات بتاعته. العملية دي مش هتقدر ترجّع فيها.</string>
+    <string name="delete_permanently">حذف نهائي</string>
+    <string name="sms_intro">الصق رسايل البنك هنا — كل رسالة بتتوجه تلقائيًا لحسابها حسب آخر 4 أرقام، وهتشوف معاينة قبل الحفظ. افصل بين الرسايل بسطر فاضي.</string>
+    <string name="bank_messages">رسايل البنك</string>
+    <string name="sms_example">Your credit card ending with#7900 was charged for EGP 120.00 at PAYMOB-swvl on 19/11/26 at 08:24. Ref: 5cc4cc02</string>
+    <string name="paste">لصق</string>
+    <string name="preview">معاينة</string>
+    <string name="no_messages_in_text">مفيش رسايل في النص ده.</string>
+    <string name="couldnt_read_message">معرفناش نقرا الرسالة دي</string>
+    <string name="duplicate_note">مكررة — موجودة قبل كده، مستبعدة من الحفظ</string>
+    <string name="choose_account">اختر الحساب:</string>
+    <string name="account_colon">الحساب:</string>
+    <string name="shortcut_add_expense">إضافة مصروف</string>
+    <string name="widget_description">رصيد الحساب والمصروف على الكريديت والقسط الجاي</string>
+    <string name="widget_no_debit">مفيش حساب خصم — افتح التطبيق وضيف حساب</string>
+    <string name="widget_debit_line">%1$s %2$s — المتبقي: %3$s</string>
+    <string name="widget_no_credit">مفيش حساب كريديت</string>
+    <string name="widget_credit_line">%1$s %2$s — اتصرف: %3$s</string>
+    <string name="widget_no_installments">مفيش أقساط جاية</string>
+    <string name="widget_next_installment">القسط الجاي: %1$s — %2$s — %3$s</string>
+    <string name="widget_open_accounts">افتح التطبيق عشان تشوف حساباتك</string>
+    <string name="widget_open_installments">افتح التطبيق عشان تشوف الأقساط</string>
+    <string name="notification_title">قسط قرب يستحق</string>
+    <string name="notification_text">%1$s — %2$s — يستحق %3$s</string>
+    <string name="notification_channel_name">تنبيهات الأقساط</string>
+    <string name="notification_channel_desc">تنبيه قبل استحقاق القسط بيومين</string>
+    <plurals name="movements_month_avg">
+        <item quantity="one">حركة واحدة الشهر ده · متوسط يومي %2$s</item>
+        <item quantity="two">حركتين الشهر ده · متوسط يومي %2$s</item>
+        <item quantity="few">%1$d حركات الشهر ده · متوسط يومي %2$s</item>
+        <item quantity="many">%1$d حركة الشهر ده · متوسط يومي %2$s</item>
+        <item quantity="other">%1$d حركة الشهر ده · متوسط يومي %2$s</item>
+    </plurals>
+    <plurals name="days_left">
+        <item quantity="one">فاضل يوم</item>
+        <item quantity="two">فاضل يومين</item>
+        <item quantity="few">فاضل %d أيام</item>
+        <item quantity="many">فاضل %d يوم</item>
+        <item quantity="other">فاضل %d يوم</item>
+    </plurals>
+    <plurals name="suggestion_line">
+        <item quantity="one">%1$s — %2$s\nشهر واحد: %4$s</item>
+        <item quantity="two">%1$s — %2$s\nشهران: %4$s</item>
+        <item quantity="few">%1$s — %2$s\n%3$d شهور: %4$s</item>
+        <item quantity="many">%1$s — %2$s\n%3$d شهر: %4$s</item>
+        <item quantity="other">%1$s — %2$s\n%3$d شهر: %4$s</item>
+    </plurals>
+    <plurals name="missing_account">
+        <item quantity="one">في حركة محتاجة تختار حسابها الأول (متعلمة بـ \"اختر الحساب\").</item>
+        <item quantity="two">في حركتين محتاجين تختار حسابهم الأول (متعلمين بـ \"اختر الحساب\").</item>
+        <item quantity="few">في %d حركات محتاجة تختار حسابها الأول (متعلمة بـ \"اختر الحساب\").</item>
+        <item quantity="many">في %d حركة محتاجة تختار حسابها الأول (متعلمة بـ \"اختر الحساب\").</item>
+        <item quantity="other">في %d حركة محتاجة تختار حسابها الأول (متعلمة بـ \"اختر الحساب\").</item>
+    </plurals>
+    <plurals name="sms_saved_count">
+        <item quantity="one">اتحفظت حركة واحدة</item>
+        <item quantity="two">اتحفظت حركتين</item>
+        <item quantity="few">اتحفظت %d حركات</item>
+        <item quantity="many">اتحفظت %d حركة</item>
+        <item quantity="other">اتحفظت %d حركة</item>
+    </plurals>
+    <plurals name="sms_skipped_duplicates">
+        <item quantity="one">" · اتخطت واحدة مكررة"</item>
+        <item quantity="two">" · اتخطت حركتين مكررتين"</item>
+        <item quantity="few">" · اتخطى %d حركات مكررة"</item>
+        <item quantity="many">" · اتخطى %d مكررة"</item>
+        <item quantity="other">" · اتخطى %d مكررة"</item>
+    </plurals>
+    <plurals name="save_movements">
+        <item quantity="one">حفظ حركة واحدة</item>
+        <item quantity="two">حفظ حركتين</item>
+        <item quantity="few">حفظ %d حركات</item>
+        <item quantity="many">حفظ %d حركة</item>
+        <item quantity="other">حفظ %d حركة</item>
+    </plurals>
+    <string-array name="weekdays">
+        <item>الأحد</item>
+        <item>الاثنين</item>
+        <item>الثلاثاء</item>
+        <item>الأربعاء</item>
+        <item>الخميس</item>
+        <item>الجمعة</item>
+        <item>السبت</item>
+    </string-array>
+    <string-array name="weekdays_short">
+        <item>الأ</item>
+        <item>الا</item>
+        <item>الث</item>
+        <item>الأ</item>
+        <item>الخ</item>
+        <item>الج</item>
+        <item>الس</item>
+    </string-array>
+    <string-array name="months">
+        <item>يناير</item>
+        <item>فبراير</item>
+        <item>مارس</item>
+        <item>أبريل</item>
+        <item>مايو</item>
+        <item>يونيو</item>
+        <item>يوليو</item>
+        <item>أغسطس</item>
+        <item>سبتمبر</item>
+        <item>أكتوبر</item>
+        <item>نوفمبر</item>
+        <item>ديسمبر</item>
+    </string-array>
+</resources>
