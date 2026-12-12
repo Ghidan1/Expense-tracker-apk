@@ -2,9 +2,7 @@ package com.ahmed.expensetracker.widget
 
 import android.content.Context
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
@@ -30,7 +28,6 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
-import com.ahmed.expensetracker.AppLanguage
 import com.ahmed.expensetracker.LocaleHelper
 import com.ahmed.expensetracker.MainActivity
 import com.ahmed.expensetracker.R
@@ -130,10 +127,8 @@ class ExpenseWidget : GlanceAppWidget() {
 
     @Composable
     private fun WidgetContent(state: WidgetState) {
-      CompositionLocalProvider(
-        androidx.glance.LocalLayoutDirection provides
-            if (AppLanguage.isArabic) LayoutDirection.Rtl else LayoutDirection.Ltr
-      ) {
+        // Glance 1.1 has no layout-direction composition local; labels are
+        // localized and Start alignment follows the widget host direction.
         Column(
             modifier = GlanceModifier
                 .fillMaxSize()
@@ -189,7 +184,6 @@ class ExpenseWidget : GlanceAppWidget() {
                 maxLines = 2,
             )
         }
-      }
     }
 }
 
