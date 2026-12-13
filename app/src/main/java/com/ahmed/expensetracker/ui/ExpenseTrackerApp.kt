@@ -187,6 +187,8 @@ fun ExpenseTrackerApp(
     var editingExpense by remember { mutableStateOf<Expense?>(null) }
     var deletingExpense by remember { mutableStateOf<Expense?>(null) }
     var showSms by remember { mutableStateOf(false) }
+    var showPendingInbox by remember { mutableStateOf(false) }
+    val pendingCount by vm.pendingCount.collectAsState()
     var smsInitialText by remember { mutableStateOf("") }
     var showAddAccount by remember { mutableStateOf(false) }
     var editingAccount by remember { mutableStateOf<Account?>(null) }
@@ -330,6 +332,19 @@ fun ExpenseTrackerApp(
                                 Text(
                                     stringResource(R.string.add_from_message),
                                     fontWeight = FontWeight.Bold, maxLines = 1
+                                )
+                            }
+                        }
+                        if (pendingCount > 0) {
+                            OutlinedButton(
+                                onClick = { showPendingInbox = true },
+                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                            ) {
+                                Text(
+                                    "⚠️ " + stringResource(
+                                        R.string.needs_sorting_count, pendingCount
+                                    ),
+                                    fontWeight = FontWeight.Bold, maxLines = 1, color = Amber
                                 )
                             }
                         }
@@ -500,6 +515,9 @@ fun ExpenseTrackerApp(
             }
             if (showSms) SmartSmsDialog(vm, accounts, smsInitialText) {
                 showSms = false; smsInitialText = ""
+            }
+            if (showPendingInbox) PendingInboxDialog(vm, accounts) {
+                showPendingInbox = false
             }
             if (showAddAccount) AccountFormDialog(vm, existing = null) { showAddAccount = false }
             editingAccount?.let { acc ->

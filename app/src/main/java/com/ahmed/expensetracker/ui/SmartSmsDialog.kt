@@ -131,6 +131,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.ahmed.expensetracker.data.SmsPreviewRow
+import com.ahmed.expensetracker.data.groupUnknownRows
 
 /**
  * "إضافة من رسالة": الصق رسالة بنك واحدة أو أكتر (أو شاركها من تطبيق الرسايل)،
@@ -155,6 +156,8 @@ fun SmartSmsDialog(
     var included by remember { mutableStateOf<Map<Int, Boolean>>(emptyMap()) }
     var resultMsg by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
+    // قرارات الأرقام المش معروفة — حالة لكل رقم، من غير أي اختيار افتراضي
+    var decisionStates by remember { mutableStateOf<Map<String, UnknownDecisionState>>(emptyMap()) }
 
     LaunchedEffect(Unit) {
         vm.clearSmsPreview()
@@ -167,6 +170,11 @@ fun SmartSmsDialog(
             included = rows.mapIndexed { i, row ->
                 i to (row.parsed != null && !row.duplicate)
             }.toMap()
+            decisionStates = groupUnknownRows(rows).keys.associateWith { last4 ->
+                UnknownDecisionState(
+                    rows.firstOrNull { it.unknownLast4 == last4 }?.suggestion
+                )
+            }
         }
     }
 
@@ -229,11 +237,42 @@ fun SmartSmsDialog(
                             onIncludedChange = { v -> included = included + (index to v) }
                         )
                     }
+                    // كارت قرار واحد لكل رقم مش معروف — القرار يتطبق على كل عملياته
+                    val unknownGroups = groupUnknownRows(rows)
+                    unknownGroups.forEach { (last4, indices) ->
+                        val includedCount = indices.count { included[it] == true }
+                        if (includedCount > 0) {
+                            decisionStates[last4]?.let { state ->
+                                UnknownNumberCard(
+                                    last4 = last4,
+                                    movementCount = includedCount,
+                                    accounts = accounts,
+                                    state = state
+                                )
+                            }
+                        }
+                    }
                     val includedRows = rows.indices.filter { included[it] == true && rows[it].parsed != null }
-                    val missingAccount = includedRows.count { chosenAccount[it] == null }
+                    // صف معروف الحساب بس لسه من غير اختيار (رسالة من غير رقم مثلًا)
+                    val missingAccount = includedRows.count {
+                        rows[it].unknownLast4 == null && chosenAccount[it] == null
+                    }
+                    // أرقام مش معروفة داخلة في الحفظ ولسه من غير قرار كامل
+                    val undecidedGroups = unknownGroups.entries.count { (last4, indices) ->
+                        indices.any { included[it] == true } &&
+                            (decisionStates[last4]?.toDecision() == null ||
+                                decisionStates[last4]?.balanceInvalid == true)
+                    }
                     if (missingAccount > 0) {
                         Text(
                             pluralStringResource(R.plurals.missing_account, missingAccount, missingAccount),
+                            color = Red, fontWeight = FontWeight.Bold, fontSize = 13.sp,
+                            modifier = Modifier.padding(top = 8.dp)
+                        )
+                    }
+                    if (undecidedGroups > 0) {
+                        Text(
+                            stringResource(R.string.unknown_decision_needed),
                             color = Red, fontWeight = FontWeight.Bold, fontSize = 13.sp,
                             modifier = Modifier.padding(top = 8.dp)
                         )
@@ -253,31 +292,37 @@ fun SmartSmsDialog(
                         }
                         Button(
                             onClick = {
-                                val expenses = includedRows.mapNotNull { i ->
-                                    val parsed = rows[i].parsed ?: return@mapNotNull null
-                                    val accountId = chosenAccount[i] ?: return@mapNotNull null
-                                    Expense(
-                                        accountId = accountId, amount = parsed.amount,
-                                        direction = parsed.direction,
-                                        category = rows[i].category,
-                                        note = parsed.merchant, date = parsed.date,
-                                        time = parsed.time, reference = parsed.reference
-                                    )
-                                }
+                                val decisions = decisionStates.mapNotNull { (last4, state) ->
+                                    state.toDecision()?.let { last4 to it }
+                                }.toMap()
                                 saving = true
-                                vm.saveSmsPreview(expenses) { result ->
+                                vm.saveSmartPreview(
+                                    rows, chosenAccount,
+                                    includedRows.toSet(), decisions
+                                ) { outcome ->
                                     saving = false
                                     resultMsg = buildString {
                                         append(
                                             context.resources.getQuantityString(
-                                                R.plurals.sms_saved_count, result.saved, result.saved
+                                                R.plurals.sms_saved_count,
+                                                outcome.saved, outcome.saved
                                             )
                                         )
-                                        if (result.skippedDuplicates > 0) {
+                                        if (outcome.pendingSaved > 0) {
+                                            append(" · ")
+                                            append(
+                                                context.getString(
+                                                    R.string.pending_saved_msg,
+                                                    outcome.pendingSaved
+                                                )
+                                            )
+                                        }
+                                        if (outcome.skippedDuplicates > 0) {
                                             append(
                                                 context.resources.getQuantityString(
                                                     R.plurals.sms_skipped_duplicates,
-                                                    result.skippedDuplicates, result.skippedDuplicates
+                                                    outcome.skippedDuplicates,
+                                                    outcome.skippedDuplicates
                                                 )
                                             )
                                         }
@@ -286,7 +331,8 @@ fun SmartSmsDialog(
                                     vm.clearSmsPreview()
                                 }
                             },
-                            enabled = !saving && includedRows.isNotEmpty() && missingAccount == 0,
+                            enabled = !saving && includedRows.isNotEmpty() &&
+                                missingAccount == 0 && undecidedGroups == 0,
                             colors = ButtonDefaults.buttonColors(containerColor = Green),
                             modifier = Modifier.weight(1f)
                         ) {
@@ -386,18 +432,27 @@ private fun SmsPreviewRowCard(
                     color = Amber, fontWeight = FontWeight.Bold, fontSize = 12.sp
                 )
             }
-            Text(
-                stringResource(if (chosenAccountId == null) R.string.choose_account else R.string.account_colon),
-                fontWeight = FontWeight.Bold, fontSize = 13.sp,
-                color = if (chosenAccountId == null) Amber else MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(top = 6.dp)
-            )
-            FlowRow {
-                accounts.forEach { acc ->
-                    Chip(
-                        "${accountDisplayName(acc)} •••• ${acc.last4}",
-                        chosenAccountId == acc.id
-                    ) { onAccountPick(acc.id) }
+            if (row.unknownLast4 != null) {
+                // الرقم مش معروف: القرار في كارت "رقم جديد" تحت — مش اختيار من الموجود بس
+                Text(
+                    stringResource(R.string.unknown_number_title, row.unknownLast4),
+                    fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Amber,
+                    modifier = Modifier.padding(top = 6.dp)
+                )
+            } else {
+                Text(
+                    stringResource(if (chosenAccountId == null) R.string.choose_account else R.string.account_colon),
+                    fontWeight = FontWeight.Bold, fontSize = 13.sp,
+                    color = if (chosenAccountId == null) Amber else MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(top = 6.dp)
+                )
+                FlowRow {
+                    accounts.forEach { acc ->
+                        Chip(
+                            "${accountDisplayName(acc)} •••• ${acc.last4}",
+                            chosenAccountId == acc.id
+                        ) { onAccountPick(acc.id) }
+                    }
                 }
             }
         }

@@ -11,7 +11,10 @@ import com.ahmed.expensetracker.data.Repository
 import com.ahmed.expensetracker.data.SeedData
 import com.ahmed.expensetracker.data.SmsImportResult
 import com.ahmed.expensetracker.data.SmsPreviewRow
+import com.ahmed.expensetracker.data.PendingTransaction
+import com.ahmed.expensetracker.data.SmartSaveOutcome
 import com.ahmed.expensetracker.data.SmsSaveResult
+import com.ahmed.expensetracker.data.UnknownDecision
 import com.ahmed.expensetracker.data.Subscription
 import com.ahmed.expensetracker.data.SubscriptionSuggestion
 import kotlinx.coroutines.Dispatchers
@@ -540,6 +543,44 @@ class ExpenseTrackerViewModel(private val repo: Repository) : ViewModel() {
             val result = repo.saveSmsPreview(expenses)
             withContext(Dispatchers.Main) { onDone(result) }
         }
+    }
+
+    /** الحفظ الذكي مع قرارات الأرقام المش معروفة (إنشاء/ربط/لاحقًا) في معاملة واحدة. */
+    fun saveSmartPreview(
+        rows: List<SmsPreviewRow>,
+        chosenAccount: Map<Int, Long?>,
+        included: Set<Int>,
+        decisions: Map<String, UnknownDecision>,
+        onDone: (SmartSaveOutcome) -> Unit
+    ) {
+        viewModelScope.launch(Dispatchers.Default) {
+            val outcome = repo.saveSmartPreview(rows, chosenAccount, included, decisions)
+            withContext(Dispatchers.Main) { onDone(outcome) }
+        }
+    }
+
+    /** وارد "محتاج تصنيف" — عمليات برقم مش معروف اختار المستخدم يراجعها لاحقًا. */
+    val pendingTransactions: StateFlow<List<PendingTransaction>> = repo.pendingTransactions()
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val pendingCount: StateFlow<Int> = repo.pendingCount()
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    fun assignPendingGroup(
+        items: List<PendingTransaction>,
+        decision: UnknownDecision,
+        onDone: () -> Unit
+    ) {
+        viewModelScope.launch(Dispatchers.Default) {
+            repo.assignPendingGroup(items, decision)
+            withContext(Dispatchers.Main) { onDone() }
+        }
+    }
+
+    fun deletePending(items: List<PendingTransaction>) {
+        viewModelScope.launch(Dispatchers.Default) { repo.deletePending(items) }
     }
 
     fun importSms(text: String) {

@@ -177,6 +177,7 @@ fun AccountFormDialog(
                 FlowRow {
                     Chip(stringResource(R.string.debit_account), kind == "debit") { kind = "debit" }
                     Chip(stringResource(R.string.credit_card), kind == "credit") { kind = "credit" }
+                    Chip(stringResource(R.string.wallet_kind), kind == "wallet") { kind = "wallet" }
                 }
                 if (kind == "credit") {
                     Text(
@@ -202,7 +203,7 @@ fun AccountFormDialog(
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
                 )
-                if (kind == "debit") {
+                if (kind != "credit") {
                     OutlinedTextField(
                         opening, { opening = it.filter { c -> c.isDigit() || c == '.' } },
                         label = { Text(stringResource(R.string.opening_balance_egp)) },
@@ -221,7 +222,7 @@ fun AccountFormDialog(
                     last4.length != 4 -> error = errorLast4
                     linked.isNotBlank() && linked.length != 4 ->
                         error = errorLinkedLast4
-                    kind == "debit" && openingPiasters == null ->
+                    kind != "credit" && opening.isNotBlank() && openingPiasters == null ->
                         error = errorOpeningBalance
                     else -> {
                         val linkedValue = linked.takeIf { it.isNotBlank() }

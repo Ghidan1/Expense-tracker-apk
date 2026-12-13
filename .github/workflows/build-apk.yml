@@ -63,19 +63,23 @@ jobs:
             WalletWise ${{ github.ref_name }} — نسخة أندرويد أصلية (Kotlin + Compose + Room)، عربي وإنجليزي، شغال من غير إنترنت — 100% محلي، من غير أي صلاحية إنترنت:
             WalletWise ${{ github.ref_name }} — native Android app (Kotlin + Compose + Room), Arabic & English, fully offline and 100% local, with no internet permission:
 
-            الجديد في v2.4.0 — قائمة حسابات بدواير صغيرة:
-            - القائمة الجانبية بقت دواير صغيرة رأسية في النص باسم قصير بس (CIB / Noon / NBE) — من غير كروت كبيرة ولا أرقام ولا شرح، والمختارة خضرا غامقة والباقي أخضر فاتح هادي
-            - دوسة على الدايرة تختار الحساب وتقفل القائمة، وضغطة طويلة تفتح تعديل/حذف من غير ما تغيّر الاختيار
-            - اسم Noon على دايرة الكريديت بس — اسم الحساب في باقي التطبيق زي ما هو
-            - تقدر تظبط الاسم القصير لكل حساب من تعديل الحساب، ولو سيبته فاضي بيتولّد لوحده من اسم الحساب أو البنك
-            - كل حاجة تانية زي ما هي: التبويبات، عربي/إنجليزي، إضافة من رسالة، الويدجت، الأقساط للكريديت بس، واستيراد/تصدير JSON (الملفات القديمة بتستورد عادي)
+            الجديد في v2.5.0 — ذكاء الرقم المش معروف في إضافة من رسالة:
+            - لو شاركت رسالة بنكية برقم حساب جديد مش موجود في التطبيق، مش هيقفل الحفظ تاني: هيظهر كارت "رقم جديد" بثلاث طرق واضحة
+            - إنشاء حساب جديد من نفس الشاشة (الاسم والبنك والنوع مقترحين من نص الرسالة وقابلين للتعديل، مع رصيد حالي اختياري) وحفظ العملية فيه على طول
+            - أو ربط الرقم بحساب موجود — ويسألك صراحة: يرتبط دايمًا ولا دي مرة واحدة؟ الربط الدائم بيخلي أي رسالة جاية بنفس الرقم تتوجه لوحدها
+            - أو مراجعة لاحقًا: العملية بتتحفظ في وارد "محتاج تصنيف" (زر بيظهر فوق لما يكون فيه حاجة مستنية) وتعيّنها لحساب وقت ما تحب
+            - رسايل مختلطة؟ كل رقم مش معروف له قرار واحد يتطبق على كل عملياته، والمعروف بيتوجه عادي
+            - أمان: مفيش اختيار افتراضي أبدًا، ومفيش حسابين بنفس آخر 4 أرقام، ونص الرسالة الأصلي بيتحفظ مع العملية
+            - كل حاجة تانية زي ما هي: دواير الحسابات، التبويبات، عربي/إنجليزي، الأقساط للكريديت بس، واستيراد/تصدير JSON (الملفات القديمة بتستورد عادي)
 
-            What's new in v2.4.0 — small account circles in the drawer:
-            - The drawer is now small vertical circles with a short name only (CIB / Noon / NBE) — no big cards, amounts, or explanatory text; the selected circle is dark green, the rest calm light green
-            - Tap a circle to select the account and close the drawer; long-press opens edit/delete without changing the selection
-            - "Noon" is only the credit circle's label — the account name elsewhere is unchanged
-            - Set each account's short name in Edit account, or leave it empty and it is generated from the account/bank name
-            - Everything else is unchanged: tabs, Arabic/English, Add from message, widget, installments on credit only, and JSON import/export (old files still import fine)
+            What's new in v2.5.0 — smart unknown-number handling in Add from message:
+            - Share a bank message from a new account number and saving no longer dead-ends: a "New number" card offers three clear paths
+            - Create the account inline (name/bank/type suggested from the message text, fully editable, optional current balance) and save the movement into it
+            - Or link the number to an existing account — it explicitly asks: link always, or just this once? A permanent link auto-routes future messages with that number
+            - Or review later: the movement waits in a "Needs sorting" inbox (button appears when something is waiting) to assign whenever you like
+            - Mixed batches: one decision per unknown number applies to all its movements; known ones route as usual
+            - Safety: never a default account, never two accounts with the same last 4 digits, and the original SMS text is kept with the movement
+            - Everything else is unchanged: account circles, tabs, Arabic/English, installments on credit only, and JSON import/export (old files still import fine)
 
             ثبّت ملف app-debug.apk فوق النسخة اللي عندك — بياناتك وأرصدتك وأقساطك محفوظة وبتترحّل تلقائيًا.
             Install app-debug.apk over your current version — your data, balances, and installments are preserved and migrated automatically.

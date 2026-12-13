@@ -269,4 +269,32 @@
         <item>November</item>
         <item>December</item>
     </string-array>
+
+    <!-- Unknown number flow (v2.5.0) -->
+    <string name="unknown_number_title">New number •••• %1$s</string>
+    <string name="unknown_number_hint">This number is not in your accounts yet. Choose where these movements go:</string>
+    <string name="unknown_group_count">%1$d movements from this number</string>
+    <string name="create_new_account">Create new account •••• %1$s</string>
+    <string name="link_existing_account">Link to an existing account</string>
+    <string name="review_later">Review later</string>
+    <string name="review_later_hint">Saved to the needs-sorting inbox</string>
+    <string name="account_name_label">Account name</string>
+    <string name="bank_label">Bank / wallet</string>
+    <string name="short_circle_name">Short circle name (optional)</string>
+    <string name="current_balance_optional">Current balance after this movement (optional)</string>
+    <string name="current_balance_hint">Leave empty if you do not know it</string>
+    <string name="wallet_kind">Wallet</string>
+    <string name="link_always_question">Link •••• %1$s to this account always?</string>
+    <string name="link_always">Yes, link always</string>
+    <string name="link_once">Just this time</string>
+    <string name="similar_name_warning">You already have an account with a similar name: %1$s — link to it instead of creating a duplicate?</string>
+    <string name="last4_already_used">•••• %1$s already belongs to %2$s — it will be routed there, no duplicate account will be created.</string>
+    <string name="needs_sorting">Needs sorting</string>
+    <string name="needs_sorting_count">Needs sorting (%1$d)</string>
+    <string name="needs_sorting_empty">Nothing waiting — every movement has an account.</string>
+    <string name="assign_movements">Assign</string>
+    <string name="delete_pending">Delete</string>
+    <string name="create_and_save">Create account and save</string>
+    <string name="pending_saved_msg">%1$d saved to needs-sorting</string>
+    <string name="unknown_decision_needed">Choose what to do with the new number first.</string>
 </resources>

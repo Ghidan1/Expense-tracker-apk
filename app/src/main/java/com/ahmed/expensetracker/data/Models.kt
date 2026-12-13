@@ -57,6 +57,7 @@ data class Account(
     @ColumnInfo(defaultValue = "") val shortName: String = ""
 ) {
     val isCredit: Boolean get() = kind == "credit"
+    val isWallet: Boolean get() = kind == "wallet"
 }
 
 /**
@@ -99,7 +100,9 @@ data class Expense(
     val note: String = "",
     val date: String,        // yyyy-MM-dd
     val time: String = "",
-    val reference: String = "" // مرجع SMS مثل IPN ref عند توفره
+    val reference: String = "", // مرجع SMS مثل IPN ref عند توفره
+    // نص رسالة البنك الأصلي كما وصل — للمراجعة لو التوجيه اتصحح بعدين.
+    @ColumnInfo(defaultValue = "") val rawSms: String = ""
 )
 
 @Entity(
@@ -159,4 +162,61 @@ data class MerchantRule(
     val merchantKey: String,
     val category: String,
     val updatedAt: Long = 0L
+)
+
+/**
+ * ربط دائم لآخر 4 أرقام بحساب موجود: رقم كارت/حساب ظهر في رسالة واختار
+ * المستخدم صراحةً إنه يتربط دايمًا بالحساب ده — أي رسالة جاية بنفس الرقم
+ * بتتوجه تلقائيًا. الربط عمره ما بيحصل صامت؛ لازم تأكيد المستخدم.
+ */
+@Entity(
+    tableName = "linked_digits",
+    indices = [Index(value = ["accountId"])]
+)
+data class LinkedDigit(
+    @PrimaryKey val last4: String,
+    val accountId: Long,
+    val createdAt: Long = 0L
+)
+
+/**
+ * عملية من رسالة بنكية برقم مش معروف، اختار المستخدم "مراجعة لاحقًا":
+ * بتتحفظ في وارد "محتاج تصنيف" بنص الرسالة الأصلي، وتتعيّن لحساب بعدين
+ * (موجود أو جديد) أو تتحذف — عمرها ما بتضيع ولا بتروح حساب غلط.
+ */
+@Entity(
+    tableName = "pending_transactions",
+    indices = [Index(value = ["last4"])]
+)
+data class PendingTransaction(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val last4: String,       // الرقم المش معروف (ممكن فاضية لو الرسالة من غير رقم)
+    val amount: Long,        // قروش
+    val direction: String,   // "out" / "in"
+    val category: String,
+    val note: String = "",
+    val date: String,        // yyyy-MM-dd
+    val time: String = "",
+    val reference: String = "",
+    val rawSms: String = "",
+    val createdAt: Long = 0L
+)
+
+/** مواصفات حساب جديد بيتنشأ من رسالة برقم مش معروف — الـ id بيتولد في المعاملة. */
+data class NewAccountSpec(
+    val name: String,
+    val bank: String,
+    val kind: String,
+    val shortName: String,
+    val openingBalance: Long
+)
+
+/**
+ * عملية جاهزة للحفظ: يا بحساب موجود [accountId]، يا بمفتاح حساب جديد
+ * [newAccountLast4] هيتنشأ في نفس المعاملة. [expense.accountId] بيتبدل عند الحل.
+ */
+data class ExpenseDraft(
+    val accountId: Long?,
+    val newAccountLast4: String?,
+    val expense: Expense
 )

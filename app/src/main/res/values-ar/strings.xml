@@ -290,4 +290,32 @@
         <item>نوفمبر</item>
         <item>ديسمبر</item>
     </string-array>
+
+    <!-- مسار الرقم المش معروف (v2.5.0) -->
+    <string name="unknown_number_title">رقم جديد •••• %1$s</string>
+    <string name="unknown_number_hint">الرقم ده مش موجود في حساباتك لسه. اختار الحركات دي تروح فين:</string>
+    <string name="unknown_group_count">%1$d حركات من الرقم ده</string>
+    <string name="create_new_account">إنشاء حساب جديد •••• %1$s</string>
+    <string name="link_existing_account">ربطه بحساب موجود</string>
+    <string name="review_later">مراجعة لاحقًا</string>
+    <string name="review_later_hint">هيتحفظ في وارد محتاج تصنيف</string>
+    <string name="account_name_label">اسم الحساب</string>
+    <string name="bank_label">البنك / المحفظة</string>
+    <string name="short_circle_name">اسم الدايرة القصير (اختياري)</string>
+    <string name="current_balance_optional">الرصيد الحالي بعد الحركة (اختياري)</string>
+    <string name="current_balance_hint">سيبه فاضي لو مش عارفه</string>
+    <string name="wallet_kind">محفظة</string>
+    <string name="link_always_question">أربط •••• %1$s بالحساب ده دايمًا؟</string>
+    <string name="link_always">أيوه، اربطه دايمًا</string>
+    <string name="link_once">دي مرة واحدة بس</string>
+    <string name="similar_name_warning">عندك حساب باسم مشابه: %1$s — تربط بيه بدل ما تعمل حساب مكرر؟</string>
+    <string name="last4_already_used">•••• %1$s بتاع %2$s أصلًا — هيتوجه له ومش هيتعمل حساب مكرر.</string>
+    <string name="needs_sorting">محتاج تصنيف</string>
+    <string name="needs_sorting_count">محتاج تصنيف (%1$d)</string>
+    <string name="needs_sorting_empty">مفيش حاجة مستنية — كل الحركات ليها حساب.</string>
+    <string name="assign_movements">تعيين</string>
+    <string name="delete_pending">حذف</string>
+    <string name="create_and_save">إنشاء الحساب وحفظ العملية</string>
+    <string name="pending_saved_msg">%1$d اتحفظ في محتاج تصنيف</string>
+    <string name="unknown_decision_needed">اختار هتعمل إيه في الرقم الجديد الأول.</string>
 </resources>

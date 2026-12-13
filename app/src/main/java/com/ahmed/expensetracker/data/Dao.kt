@@ -111,6 +111,7 @@ interface ExpenseDao {
         deleteBudgetsForAccount(accountId)
         deleteSubscriptionsForAccount(accountId)
         deleteInstallmentsForAccount(accountId)
+        deleteLinkedDigitsForAccount(accountId)
         deleteAccountById(accountId)
         return true
     }
@@ -302,7 +303,9 @@ interface ExpenseDao {
         budgets: List<Budget>,
         subscriptions: List<Subscription>,
         installments: List<Installment>,
-        merchantRules: List<MerchantRule>
+        merchantRules: List<MerchantRule>,
+        linkedDigits: List<LinkedDigit> = emptyList(),
+        pending: List<PendingTransaction> = emptyList()
     ) {
         // الحسابات نفسها بتستبدل بالكامل — حسابات صاحب الملف بتتنشأ زي ما هي
         // بنفس الـ ids، فكل الحركات/الأقساط/الميزانيات بتفضل مربوطة صح.
@@ -311,6 +314,8 @@ interface ExpenseDao {
         deleteAllSubscriptions()
         deleteAllInstallments()
         deleteAllMerchantRules()
+        deleteAllLinkedDigits()
+        deleteAllPending()
         deleteAllAccounts()
         if (accounts.isNotEmpty()) insertAccounts(accounts)
         if (expenses.isNotEmpty()) insertExpenses(expenses)
@@ -318,6 +323,116 @@ interface ExpenseDao {
         if (subscriptions.isNotEmpty()) insertSubscriptions(subscriptions)
         if (installments.isNotEmpty()) insertInstallments(installments)
         if (merchantRules.isNotEmpty()) upsertMerchantRules(merchantRules)
+        // ربط/وارد بيشاور على حسابات مش في الملف بيترمي — مفيش بيانات يتيمة
+        val accountIds = accounts.map { it.id }.toSet()
+        val validLinks = linkedDigits.filter { it.accountId in accountIds }
+        if (validLinks.isNotEmpty()) upsertLinkedDigits(validLinks)
+        if (pending.isNotEmpty()) insertPending(pending.map { it.copy(id = 0) })
+    }
+
+
+    // ---------- ربط أرقام دائم + وارد محتاج تصنيف ----------
+    @Query("SELECT * FROM linked_digits")
+    fun linkedDigitsFlow(): Flow<List<LinkedDigit>>
+
+    @Query("SELECT * FROM linked_digits")
+    suspend fun allLinkedDigits(): List<LinkedDigit>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertLinkedDigit(digit: LinkedDigit)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertLinkedDigits(digits: List<LinkedDigit>)
+
+    @Query("DELETE FROM linked_digits WHERE accountId = :accountId")
+    suspend fun deleteLinkedDigitsForAccount(accountId: Long)
+
+    @Query("DELETE FROM linked_digits")
+    suspend fun deleteAllLinkedDigits()
+
+    @Query("SELECT * FROM pending_transactions ORDER BY createdAt DESC, id DESC")
+    fun pendingFlow(): Flow<List<PendingTransaction>>
+
+    @Query("SELECT * FROM pending_transactions ORDER BY createdAt DESC, id DESC")
+    suspend fun allPending(): List<PendingTransaction>
+
+    @Query("SELECT COUNT(*) FROM pending_transactions")
+    fun pendingCountFlow(): Flow<Int>
+
+    @Insert
+    suspend fun insertPending(items: List<PendingTransaction>)
+
+    @Query("DELETE FROM pending_transactions WHERE id IN (:ids)")
+    suspend fun deletePendingByIds(ids: List<Long>)
+
+    @Query("DELETE FROM pending_transactions")
+    suspend fun deleteAllPending()
+
+    /**
+     * حفظ ذكي ذرّي: إنشاء حسابات جديدة (من أرقام مش معروفة) + ربط دائم +
+     * إدخال عمليات + وارد لاحقًا — الكل في معاملة واحدة، إما كله أو لا شيء.
+     * [newAccounts] بمفتاح آخر 4 أرقام، و[expenses] بحساب موجود أو بمفتاح حساب جديد.
+     */
+    @Transaction
+    suspend fun applySmartSave(
+        newAccounts: Map<String, NewAccountSpec>,
+        permanentLinks: List<LinkedDigit>,
+        expenses: List<ExpenseDraft>,
+        pending: List<PendingTransaction>
+    ): Map<String, Long> {
+        val createdIds = mutableMapOf<String, Long>()
+        for ((last4, spec) in newAccounts) {
+            val account = createAccount(
+                name = spec.name, bank = spec.bank, kind = spec.kind,
+                last4 = last4, linkedCardLast4 = null,
+                openingBalance = spec.openingBalance, shortName = spec.shortName
+            )
+            createdIds[last4] = account.id
+        }
+        if (permanentLinks.isNotEmpty()) upsertLinkedDigits(permanentLinks)
+        val resolved = expenses.mapNotNull { draft ->
+            val accountId = draft.accountId
+                ?: draft.newAccountLast4?.let { createdIds[it] }
+                ?: return@mapNotNull null
+            draft.expense.copy(accountId = accountId)
+        }
+        if (resolved.isNotEmpty()) insertExpenses(resolved)
+        if (pending.isNotEmpty()) insertPending(pending)
+        return createdIds
+    }
+
+    /**
+     * تعيين عمليات وارد لحساب (موجود أو جديد يتنشأ هنا) في معاملة واحدة:
+     * إدخال العمليات + حذفها من الوارد + ربط دائم اختياري.
+     */
+    @Transaction
+    suspend fun assignPending(
+        pendingIds: List<Long>,
+        expenses: List<ExpenseDraft>,
+        newAccountLast4: String?,
+        newAccount: NewAccountSpec?,
+        permanentLink: LinkedDigit?
+    ): Long? {
+        var createdId: Long? = null
+        if (newAccount != null && newAccountLast4 != null) {
+            createdId = createAccount(
+                name = newAccount.name, bank = newAccount.bank, kind = newAccount.kind,
+                last4 = newAccountLast4, linkedCardLast4 = null,
+                openingBalance = newAccount.openingBalance, shortName = newAccount.shortName
+            ).id
+        }
+        val resolved = expenses.mapNotNull { draft ->
+            val accountId = draft.accountId ?: createdId ?: return@mapNotNull null
+            draft.expense.copy(accountId = accountId)
+        }
+        if (resolved.isNotEmpty()) insertExpenses(resolved)
+        if (permanentLink != null) {
+            upsertLinkedDigit(
+                if (createdId != null) permanentLink.copy(accountId = createdId) else permanentLink
+            )
+        }
+        if (pendingIds.isNotEmpty()) deletePendingByIds(pendingIds)
+        return createdId
     }
 
     /** إدخال دفعة SMS في معاملة واحدة — إما الكل أو لا شيء. */

@@ -36,8 +36,20 @@ data class SmsPreviewRow(
     val raw: String,
     val parsed: ParsedSms?,       // null = معرفناش نقرا الرسالة أصلًا
     val category: String,
-    val accountId: Long?,         // null = اختر الحساب
-    val duplicate: Boolean
+    val accountId: Long?,         // null = اختر الحساب / رقم مش معروف
+    val duplicate: Boolean,
+    // آخر 4 أرقام مش معروفة (مش في أي حساب ولا مربوطة) — null لو معروفة أو مفيش رقم
+    val unknownLast4: String? = null,
+    // اقتراح بنك/نوع/اسم للحساب الجديد لو الرقم مش معروف
+    val suggestion: AccountSuggestion? = null
+)
+
+/** نتيجة الحفظ الذكي: عمليات اتحفظت + راحت للوارد + مكرر اتخطى + حسابات اتعملت. */
+data class SmartSaveOutcome(
+    val saved: Int,
+    val pendingSaved: Int,
+    val skippedDuplicates: Int,
+    val createdAccountIds: Map<String, Long>
 )
 
 /** نتيجة حفظ دفعة المعاينة. */
@@ -84,11 +96,11 @@ object SmsParser {
     // كل الأنماط مترجمة مرة واحدة — مش مع كل رسالة.
     private val inwardRegex = Regex("IPN\\s*Inward|Inward|تحويل وارد|تم استلام|وصل.*تحويل|credited|received|استلمت", RegexOption.IGNORE_CASE)
     private val outwardRegex = Regex("IPN\\s*Outward|Outward|تم خصم|تم سحب|charged|withdraw|debit|خصم", RegexOption.IGNORE_CASE)
-    private val cardRegex = Regex("""(?:ending with#?|ending|رقم|المنتهي(?:ة)? بـ|بطاقة[^0-9]{0,20}?|card[^0-9]{0,10}?)\s*\*?(\d{4})""")
+    private val cardRegex = Regex("""(?:ending with#?|ending|رقم|المنتهي(?:ة)? بـ|حساب(?:كم|ك)?|بطاقة[^0-9]{0,20}?|card[^0-9]{0,10}?)\s*[*•xX]?(\d{4})""")
     private val amountBeforeRegex = Regex("""(?:EGP|LE|ج\.?م\.?|جنيه|مبلغ)\s*([\d,]+(?:\.\d{1,2})?)""")
     private val amountAfterRegex = Regex("""([\d,]+(?:\.\d{1,2})?)\s*(?:EGP|LE|ج\.?م\.?|جنيه)""")
-    private val timeRegex = Regex("""(?:at|الساعة)\s*(\d{1,2}:\d{2})""")
-    private val refRegex = Regex("""(?:Ref(?:erence)?(?: No\.?|#|:)?|المرجع|رقم العملية|Ref:)\s*([A-Za-z0-9\-]{4,})""", RegexOption.IGNORE_CASE)
+    private val timeRegex = Regex("""(?:at|الساعة|في)\s*(\d{1,2}:\d{2})""")
+    private val refRegex = Regex("""(?:Ref(?:erence)?(?: No\.?|#|:)?|المرجع|رقم العملية|رقم المعاملة|Ref:)\s*([A-Za-z0-9\-]{4,})""", RegexOption.IGNORE_CASE)
     private val merchantAtRegex = Regex("""\bat\s+(.+?)\s+on\b""", RegexOption.IGNORE_CASE)
     private val merchantIndRegex = Regex("""عند\s+(.+?)\s+(?:يوم|بتاريخ|في)""")
     private val merchantLadaRegex = Regex("""لدى\s+(.+?)\s+(?:يوم|بتاريخ|في|$)""")
@@ -158,8 +170,10 @@ object SmsParser {
 
     private fun extractDate(t: String): String {
         slashDateRegex.find(t)?.let {
-            val (d, m, yRaw) = it.destructured
+            val (a, b, yRaw) = it.destructured
             val y = if (yRaw.length == 2) "20$yRaw" else yRaw
+            // بعض البنوك بتكتب MM/DD/YY — لو الرقم التاني أكبر من 12 يبقى هو اليوم
+            val (d, m) = if (b.toInt() > 12 && a.toInt() <= 12) b to a else a to b
             return runCatching { LocalDate.of(y.toInt(), m.toInt(), d.toInt()).format(dateFmt) }.getOrNull()
                 ?: LocalDate.now().format(dateFmt)
         }
@@ -189,15 +203,24 @@ object SmsParser {
      * بندوّر على أي last4/بطاقة مرتبطة ظاهرة كنص مستقل جوه الرسالة نفسها —
      * كده حسابات المستخدم الجديدة بتتوجه تلقائيًا زي الجاهزة بالضبط.
      */
-    fun routeCandidates(parsed: ParsedSms, raw: String, accounts: List<Account>): List<Account> {
+    fun routeCandidates(
+        parsed: ParsedSms, raw: String, accounts: List<Account>,
+        linked: List<LinkedDigit> = emptyList()
+    ): List<Account> {
         if (parsed.last4.isNotBlank()) {
             val exact = accounts.filter {
                 it.last4 == parsed.last4 || it.linkedCardLast4 == parsed.last4
             }
             if (exact.isNotEmpty()) return exact
+            // ربط دائم اختاره المستخدم صراحةً قبل كده
+            linked.firstOrNull { it.last4 == parsed.last4 }?.let { link ->
+                accounts.firstOrNull { it.id == link.accountId }?.let { return listOf(it) }
+            }
         }
         return accounts.filter { acc ->
-            listOf(acc.last4, acc.linkedCardLast4).any { digits ->
+            val digitsList = listOf(acc.last4, acc.linkedCardLast4) +
+                linked.filter { it.accountId == acc.id }.map { it.last4 }
+            digitsList.any { digits ->
                 !digits.isNullOrBlank() &&
                     Regex("""(?<!\d)${Regex.escape(digits)}(?!\d)""").containsMatchIn(raw)
             }
@@ -208,8 +231,11 @@ object SmsParser {
      * توجيه تلقائي: حساب واحد مرشح بس = هو ده. صفر أو أكتر من واحد (غموض)
      * = null، والصف بيطلب اختيار الحساب يدويًا في المعاينة.
      */
-    fun resolveAccountId(parsed: ParsedSms, accounts: List<Account>, raw: String = ""): Long? =
-        routeCandidates(parsed, raw, accounts).singleOrNull()?.id
+    fun resolveAccountId(
+        parsed: ParsedSms, accounts: List<Account>, raw: String = "",
+        linked: List<LinkedDigit> = emptyList()
+    ): Long? =
+        routeCandidates(parsed, raw, accounts, linked).singleOrNull()?.id
 
     /** قسّم النص الملصوق إلى رسائل: سطر فارغ يفصل رسالتين، وإلا كل سطر رسالة. */
     fun splitMessages(text: String): List<String> {
@@ -280,6 +306,7 @@ class Repository(private val dao: ExpenseDao) {
     suspend fun importSmsBatch(text: String, fallbackAccountId: Long): List<SmsImportResult> =
         withContext(Dispatchers.Default) {
             val accounts = dao.accountsList()
+            val linked = dao.allLinkedDigits()
             val learned = dao.allMerchantRules().associate { it.merchantKey to it.category }
             val results = mutableListOf<SmsImportResult>()
             val toInsert = mutableListOf<Expense>()
@@ -289,7 +316,7 @@ class Repository(private val dao: ExpenseDao) {
             for (raw in SmsParser.splitMessages(text)) {
                 val parsed = SmsParser.parse(raw)
                 if (parsed == null) { results += SmsImportResult.Unparsed(raw.take(120)); continue }
-                val accountId = SmsParser.resolveAccountId(parsed, accounts, raw)
+                val accountId = SmsParser.resolveAccountId(parsed, accounts, raw, linked)
                 if (accountId == null) { results += SmsImportResult.UnknownCard(parsed.last4); continue }
                 val refKey = "$accountId|${parsed.reference}"
                 val dupKey = "$accountId|${parsed.amount}|${parsed.date}|${parsed.merchant}"
@@ -304,7 +331,7 @@ class Repository(private val dao: ExpenseDao) {
                     category = if (parsed.direction == "in") guessIncomeCategory(parsed.merchant)
                         else guessCategory(parsed.merchant, learned),
                     note = parsed.merchant, date = parsed.date, time = parsed.time,
-                    reference = parsed.reference
+                    reference = parsed.reference, rawSms = raw.take(500)
                 )
                 toInsert += expense
                 if (parsed.reference.isNotBlank()) batchRefs += refKey
@@ -323,6 +350,7 @@ class Repository(private val dao: ExpenseDao) {
     suspend fun previewSms(text: String): List<SmsPreviewRow> =
         withContext(Dispatchers.Default) {
             val accounts = dao.accountsList()
+            val linked = dao.allLinkedDigits()
             val learned = dao.allMerchantRules().associate { it.merchantKey to it.category }
             val rows = mutableListOf<SmsPreviewRow>()
             val batchRefs = mutableSetOf<String>()
@@ -333,7 +361,7 @@ class Repository(private val dao: ExpenseDao) {
                     rows += SmsPreviewRow(raw.take(160), null, "", null, duplicate = false)
                     continue
                 }
-                val accountId = SmsParser.resolveAccountId(parsed, accounts, raw)
+                val accountId = SmsParser.resolveAccountId(parsed, accounts, raw, linked)
                 val refKey = "${accountId ?: -1}|${parsed.reference}"
                 val dupKey = "${accountId ?: -1}|${parsed.amount}|${parsed.date}|${parsed.merchant}"
                 val dupByRef = parsed.reference.isNotBlank() && (
@@ -348,13 +376,19 @@ class Repository(private val dao: ExpenseDao) {
                         dao.countDuplicateAny(parsed.amount, parsed.date, parsed.merchant) > 0
                 if (parsed.reference.isNotBlank()) batchRefs += refKey
                 batchKeys += dupKey
+                // رقم مش معروف: فيه آخر 4 أرقام مقروءة ومش بتاعة أي حساب ولا مربوطة
+                val unknown = if (accountId == null && parsed.last4.isNotBlank() &&
+                    !last4Taken(parsed.last4, accounts, linked)
+                ) parsed.last4 else null
                 rows += SmsPreviewRow(
-                    raw = raw.take(160),
+                    raw = raw.take(500),
                     parsed = parsed,
                     category = if (parsed.direction == "in") guessIncomeCategory(parsed.merchant)
                         else guessCategory(parsed.merchant, learned),
                     accountId = accountId,
-                    duplicate = dup
+                    duplicate = dup,
+                    unknownLast4 = unknown,
+                    suggestion = unknown?.let { suggestAccount(raw, it) }
                 )
             }
             rows
@@ -385,6 +419,215 @@ class Repository(private val dao: ExpenseDao) {
             dao.insertSmsBatch(toInsert)
             SmsSaveResult(saved = toInsert.size, skippedDuplicates = skipped)
         }
+
+
+    fun pendingTransactions() = dao.pendingFlow()
+    fun pendingCount() = dao.pendingCountFlow()
+    fun linkedDigits() = dao.linkedDigitsFlow()
+
+    /**
+     * الحفظ الذكي لمعاينة "إضافة من رسالة" مع قرارات الأرقام المش معروفة:
+     * إنشاء حسابات جديدة + ربط دائم + عمليات + وارد لاحقًا — كله في معاملة
+     * واحدة. مفيش افتراضي: أي صف مش معروف من غير قرار بيترفض من الحفظ
+     * (الواجهة أصلًا بتقفل الزر لحد ما كل رقم يبقى له قرار).
+     * التكرار بيتفحص تاني لحظة الحفظ بالمرجع أو مبلغ+تاريخ+تاجر.
+     */
+    suspend fun saveSmartPreview(
+        rows: List<SmsPreviewRow>,
+        chosenAccount: Map<Int, Long?>,
+        included: Set<Int>,
+        decisions: Map<String, UnknownDecision>
+    ): SmartSaveOutcome = withContext(Dispatchers.Default) {
+        val accounts = dao.accountsList()
+        val linked = dao.allLinkedDigits()
+        val existingPendingRefs = dao.allPending()
+            .map { it.reference }.filter { it.isNotBlank() }.toSet()
+
+        // حسابات جديدة مطلوبة فعلًا (فيه عمليات داخلة عليها) — ومنع تكرار last4
+        val newAccounts = linkedMapOf<String, NewAccountSpec>()
+        val permanentLinks = mutableListOf<LinkedDigit>()
+        for ((last4, decision) in decisions) {
+            val groupRows = rows.indices.filter {
+                it in included && rows[it].unknownLast4 == last4 && rows[it].parsed != null
+            }
+            if (groupRows.isEmpty()) continue
+            when (decision) {
+                is UnknownDecision.Create -> {
+                    // آخر 4 أرقام مستخدمة أصلًا = مفيش إنشاء مكرر؛ الواجهة بتعرض الربط
+                    if (!last4Taken(last4, accounts, linked)) {
+                        val movements = groupRows.map {
+                            rows[it].parsed!!.amount to rows[it].parsed!!.direction
+                        }
+                        newAccounts[last4] = NewAccountSpec(
+                            name = decision.name.trim(),
+                            bank = decision.bank.trim(),
+                            kind = decision.kind,
+                            shortName = decision.shortName.trim(),
+                            openingBalance = if (decision.kind == "credit") 0L
+                                else openingBalanceFor(decision.currentBalance, movements)
+                        )
+                    }
+                }
+                is UnknownDecision.Link -> if (decision.permanent) {
+                    permanentLinks += LinkedDigit(last4, decision.accountId, System.currentTimeMillis())
+                }
+                UnknownDecision.Later -> Unit
+            }
+        }
+
+        val drafts = mutableListOf<ExpenseDraft>()
+        val pending = mutableListOf<PendingTransaction>()
+        val batchRefs = mutableSetOf<String>()
+        val batchKeys = mutableSetOf<String>()
+        var skipped = 0
+        for (i in rows.indices) {
+            if (i !in included) continue
+            val row = rows[i]
+            val parsed = row.parsed ?: continue
+            val unknown = row.unknownLast4
+            val decision = unknown?.let { decisions[it] }
+            // صف مش معروف من غير قرار = ما يتحفظش أبدًا في حساب افتراضي
+            if (unknown != null && decision == null) { skipped++; continue }
+
+            val targetAccountId: Long?
+            val targetNewLast4: String?
+            val toPending: Boolean
+            when {
+                unknown == null -> {
+                    targetAccountId = chosenAccount[i] ?: row.accountId
+                    targetNewLast4 = null
+                    toPending = false
+                    if (targetAccountId == null) { skipped++; continue }
+                }
+                decision is UnknownDecision.Create -> {
+                    // لو الرقم بقى مستخدم (سباق/تكرار) نوجّه لصاحبه بدل إنشاء مكرر
+                    val owner = accountOwningLast4(unknown, accounts, linked)
+                    targetAccountId = owner?.id
+                    targetNewLast4 = if (owner == null) unknown else null
+                    toPending = false
+                }
+                decision is UnknownDecision.Link -> {
+                    targetAccountId = decision.accountId
+                    targetNewLast4 = null
+                    toPending = false
+                }
+                else -> { // Later
+                    targetAccountId = null
+                    targetNewLast4 = null
+                    toPending = true
+                }
+            }
+
+            val accountKey = targetAccountId?.toString() ?: targetNewLast4 ?: "pending"
+            val refKey = "$accountKey|${parsed.reference}"
+            val dupKey = "$accountKey|${parsed.amount}|${parsed.date}|${parsed.merchant}"
+            val dupByRef = parsed.reference.isNotBlank() && (
+                refKey in batchRefs || parsed.reference in existingPendingRefs ||
+                    if (targetAccountId != null)
+                        dao.countDuplicateByRef(targetAccountId, parsed.reference) > 0
+                    else dao.countDuplicateByRefAny(parsed.reference) > 0
+                )
+            val dup = dupByRef || dupKey in batchKeys ||
+                if (targetAccountId != null)
+                    dao.countDuplicate(targetAccountId, parsed.amount, parsed.date, parsed.merchant) > 0
+                else false
+            if (dup) { skipped++; continue }
+            if (parsed.reference.isNotBlank()) batchRefs += refKey
+            batchKeys += dupKey
+
+            if (toPending) {
+                pending += PendingTransaction(
+                    last4 = unknown ?: "", amount = parsed.amount,
+                    direction = parsed.direction, category = row.category,
+                    note = parsed.merchant, date = parsed.date, time = parsed.time,
+                    reference = parsed.reference, rawSms = row.raw,
+                    createdAt = System.currentTimeMillis()
+                )
+            } else {
+                drafts += ExpenseDraft(
+                    accountId = targetAccountId,
+                    newAccountLast4 = targetNewLast4,
+                    expense = Expense(
+                        accountId = targetAccountId ?: 0L, amount = parsed.amount,
+                        direction = parsed.direction, category = row.category,
+                        note = parsed.merchant, date = parsed.date, time = parsed.time,
+                        reference = parsed.reference, rawSms = row.raw
+                    )
+                )
+            }
+        }
+
+        val createdIds = dao.applySmartSave(newAccounts, permanentLinks, drafts, pending)
+        SmartSaveOutcome(
+            saved = drafts.size,
+            pendingSaved = pending.size,
+            skippedDuplicates = skipped,
+            createdAccountIds = createdIds
+        )
+    }
+
+    /**
+     * تعيين مجموعة وارد (نفس الرقم) لحساب موجود أو جديد، مع ربط دائم اختياري
+     * بتأكيد صريح. بيرجع id الحساب الجديد لو اتعمل.
+     */
+    suspend fun assignPendingGroup(
+        items: List<PendingTransaction>,
+        decision: UnknownDecision
+    ): Long? = withContext(Dispatchers.Default) {
+        if (items.isEmpty() || decision is UnknownDecision.Later) return@withContext null
+        val last4 = items.first().last4
+        val accounts = dao.accountsList()
+        val linked = dao.allLinkedDigits()
+        var newSpec: NewAccountSpec? = null
+        var targetAccountId: Long? = null
+        var permanentLink: LinkedDigit? = null
+        when (decision) {
+            is UnknownDecision.Create -> {
+                val owner = if (last4.isNotBlank()) accountOwningLast4(last4, accounts, linked) else null
+                if (owner != null) {
+                    targetAccountId = owner.id
+                } else {
+                    val movements = items.map { it.amount to it.direction }
+                    newSpec = NewAccountSpec(
+                        name = decision.name.trim(), bank = decision.bank.trim(),
+                        kind = decision.kind, shortName = decision.shortName.trim(),
+                        openingBalance = if (decision.kind == "credit") 0L
+                            else openingBalanceFor(decision.currentBalance, movements)
+                    )
+                }
+            }
+            is UnknownDecision.Link -> {
+                targetAccountId = decision.accountId
+                if (decision.permanent && last4.isNotBlank()) {
+                    permanentLink = LinkedDigit(last4, decision.accountId, System.currentTimeMillis())
+                }
+            }
+            UnknownDecision.Later -> Unit
+        }
+        val drafts = items.map { item ->
+            ExpenseDraft(
+                accountId = targetAccountId,
+                newAccountLast4 = if (newSpec != null) last4 else null,
+                expense = Expense(
+                    accountId = targetAccountId ?: 0L, amount = item.amount,
+                    direction = item.direction, category = item.category,
+                    note = item.note, date = item.date, time = item.time,
+                    reference = item.reference, rawSms = item.rawSms
+                )
+            )
+        }
+        dao.assignPending(
+            pendingIds = items.map { it.id },
+            expenses = drafts,
+            newAccountLast4 = if (newSpec != null) last4 else null,
+            newAccount = newSpec,
+            permanentLink = permanentLink
+        )
+    }
+
+    suspend fun deletePending(items: List<PendingTransaction>) {
+        if (items.isNotEmpty()) dao.deletePendingByIds(items.map { it.id })
+    }
 
     /** تصنيف حسب التاجر — القواعد المتعلَّمة أولًا، بعدين قواعد الكلمات. */
     fun guessCategory(merchant: String, learned: Map<String, String> = emptyMap()): String {
@@ -485,6 +728,7 @@ class Repository(private val dao: ExpenseDao) {
                 put("id", e.id); put("accountId", e.accountId); put("amount", e.amount)
                 put("direction", e.direction); put("category", e.category); put("note", e.note)
                 put("date", e.date); put("time", e.time); put("reference", e.reference)
+                put("rawSms", e.rawSms)
             })
         })
         root.put("budgets", JSONArray().apply {
@@ -506,6 +750,19 @@ class Repository(private val dao: ExpenseDao) {
                 put("note", i.note)
             })
         })
+        root.put("linkedDigits", JSONArray().apply {
+            for (l in dao.allLinkedDigits()) put(JSONObject().apply {
+                put("last4", l.last4); put("accountId", l.accountId)
+            })
+        })
+        root.put("pendingTransactions", JSONArray().apply {
+            for (t in dao.allPending()) put(JSONObject().apply {
+                put("last4", t.last4); put("amount", t.amount); put("direction", t.direction)
+                put("category", t.category); put("note", t.note); put("date", t.date)
+                put("time", t.time); put("reference", t.reference); put("rawSms", t.rawSms)
+                put("createdAt", t.createdAt)
+            })
+        })
         root.put("merchantRules", JSONArray().apply {
             for (r in dao.allMerchantRules()) put(JSONObject().apply {
                 put("merchantKey", r.merchantKey); put("category", r.category)
@@ -524,7 +781,8 @@ class Repository(private val dao: ExpenseDao) {
         // كل حاجة اتحللت واتحقق منها — دلوقتي بس نستبدل، في معاملة واحدة.
         dao.replaceAllData(
             data.accounts, data.expenses, data.budgets,
-            data.subscriptions, data.installments, data.merchantRules
+            data.subscriptions, data.installments, data.merchantRules,
+            data.linkedDigits, data.pending
         )
         true
     }
@@ -537,7 +795,9 @@ data class ImportData(
     val budgets: List<Budget>,
     val subscriptions: List<Subscription>,
     val installments: List<Installment>,
-    val merchantRules: List<MerchantRule>
+    val merchantRules: List<MerchantRule>,
+    val linkedDigits: List<LinkedDigit> = emptyList(),
+    val pending: List<PendingTransaction> = emptyList()
 )
 
 /**
@@ -562,7 +822,7 @@ fun parseImportJson(json: String): ImportData? {
                 val o = arr.getJSONObject(i)
                 val id = o.optLong("id", -1)
                 if (id <= 0) continue
-                val kind = if (o.optString("kind", "debit") == "credit") "credit" else "debit"
+                val kind = o.optString("kind", "debit").let { if (it == "credit" || it == "wallet") it else "debit" }
                 val last4 = o.optString("last4", "").trim()
                 val linked = o.optString("linkedCardLast4", "").trim()
                     .takeIf { it.isNotBlank() && it != "null" }
@@ -596,7 +856,8 @@ fun parseImportJson(json: String): ImportData? {
                     category = o.optString("category", "أخرى"),
                     note = o.optString("note", ""),
                     date = o.optString("date", LocalDate.now().toString()),
-                    time = o.optString("time", ""), reference = o.optString("reference", "")
+                    time = o.optString("time", ""), reference = o.optString("reference", ""),
+                    rawSms = o.optString("rawSms", "")
                 )
             }
         }
@@ -652,6 +913,36 @@ fun parseImportJson(json: String): ImportData? {
                 }
             }
         }
+        // ربط أرقام + وارد محتاج تصنيف (ملفات قديمة من غيرهم بتستورد عادي)
+        val linkedDigits = mutableListOf<LinkedDigit>()
+        root.optJSONArray("linkedDigits")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val digits = o.optString("last4", "").trim()
+                val accId = o.optLong("accountId", -1)
+                if (digits.isNotBlank() && accId > 0) {
+                    linkedDigits += LinkedDigit(digits, accId, System.currentTimeMillis())
+                }
+            }
+        }
+        val pending = mutableListOf<PendingTransaction>()
+        root.optJSONArray("pendingTransactions")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                pending += PendingTransaction(
+                    last4 = o.optString("last4", "").trim(),
+                    amount = money(o, "amount"),
+                    direction = o.optString("direction", "out").let { if (it == "in") "in" else "out" },
+                    category = o.optString("category", "أخرى"),
+                    note = o.optString("note", ""),
+                    date = o.optString("date", LocalDate.now().toString()),
+                    time = o.optString("time", ""),
+                    reference = o.optString("reference", ""),
+                    rawSms = o.optString("rawSms", ""),
+                    createdAt = o.optLong("createdAt", System.currentTimeMillis())
+                )
+            }
+        }
         // أي accountId مذكور في البيانات ومش موجود في حسابات الملف (ملفات قديمة
         // من غير قسم حسابات مثلًا) بننشئ له حساب بديل بدل ما البيانات تبقى يتيمة:
         // كريديت لو عليه أقساط، وخصم مباشر غير كده.
@@ -672,7 +963,9 @@ fun parseImportJson(json: String): ImportData? {
         ImportData(
             accounts = accountsById.values.toList(),
             expenses = expenses, budgets = budgets, subscriptions = subscriptions,
-            installments = installments, merchantRules = rules
+            installments = installments, merchantRules = rules,
+            linkedDigits = linkedDigits.filter { it.accountId in accountsById },
+            pending = pending
         )
     } catch (_: Exception) {
         null
