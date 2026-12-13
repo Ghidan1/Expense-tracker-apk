@@ -165,6 +165,8 @@
     <string name="edit_account">تعديل الحساب</string>
     <string name="account_name">اسم الحساب</string>
     <string name="account_name_example">مثال: حساب البنك الأهلي</string>
+    <string name="short_name_label">اسم قصير لدايرة الحساب (اختياري)</string>
+    <string name="short_name_example">زي CIB أو Noon أو NBE — سيبه فاضي ويتولّد لوحده</string>
     <string name="bank_optional">البنك (اختياري)</string>
     <string name="bank_example">مثال: CIB أو NBE أو QNB</string>
     <string name="account_type">نوع الحساب:</string>

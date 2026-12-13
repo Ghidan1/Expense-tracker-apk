@@ -165,6 +165,8 @@
     <string name="edit_account">Edit account</string>
     <string name="account_name">Account name</string>
     <string name="account_name_example">e.g. National Bank account</string>
+    <string name="short_name_label">Short name for the account circle (optional)</string>
+    <string name="short_name_example">e.g. CIB, Noon, NBE — leave empty to auto-generate</string>
     <string name="bank_optional">Bank (optional)</string>
     <string name="bank_example">e.g. CIB, NBE, or QNB</string>
     <string name="account_type">Account type:</string>

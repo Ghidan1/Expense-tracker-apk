@@ -85,13 +85,15 @@ interface ExpenseDao {
     @Transaction
     suspend fun createAccount(
         name: String, bank: String, kind: String,
-        last4: String, linkedCardLast4: String?, openingBalance: Long
+        last4: String, linkedCardLast4: String?, openingBalance: Long,
+        shortName: String = ""
     ): Account {
         val account = Account(
             id = (maxAccountId() ?: 0L) + 1L,
             name = name, bank = bank, kind = kind, last4 = last4,
             linkedCardLast4 = linkedCardLast4,
-            openingBalance = if (kind == "credit") 0L else openingBalance
+            openingBalance = if (kind == "credit") 0L else openingBalance,
+            shortName = shortName.trim().ifBlank { defaultShortName(name, bank, kind, last4) }
         )
         insertAccount(account)
         return account

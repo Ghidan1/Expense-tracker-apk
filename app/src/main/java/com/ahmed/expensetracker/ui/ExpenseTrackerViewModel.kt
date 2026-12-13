@@ -402,10 +402,11 @@ class ExpenseTrackerViewModel(private val repo: Repository) : ViewModel() {
     fun addAccount(
         name: String, bank: String, kind: String,
         last4: String, linkedCardLast4: String?, openingBalance: Long,
+        shortName: String = "",
         onDone: (Account) -> Unit
     ) {
         viewModelScope.launch {
-            val account = repo.addAccount(name, bank, kind, last4, linkedCardLast4, openingBalance)
+            val account = repo.addAccount(name, bank, kind, last4, linkedCardLast4, openingBalance, shortName)
             selectAccount(account.id)
             onDone(account)
         }

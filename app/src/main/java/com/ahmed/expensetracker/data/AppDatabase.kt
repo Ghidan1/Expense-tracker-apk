@@ -98,12 +98,26 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
     }
 }
 
+/**
+ * ترحيل v2 -> v3: عمود shortName لاسم دايرة الحساب في القائمة الجانبية.
+ * إضافة عمود بس — كل البيانات والأرصدة والأقساط زي ما هي.
+ * الحسابات الجاهزة بتاخد أسماءها القصيرة المعروفة (CIB / Noon / NBE).
+ */
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `accounts` ADD COLUMN `shortName` TEXT NOT NULL DEFAULT ''")
+        db.execSQL("UPDATE `accounts` SET `shortName` = 'CIB' WHERE `id` = 1 AND `last4` = '5037' AND `shortName` = ''")
+        db.execSQL("UPDATE `accounts` SET `shortName` = 'Noon' WHERE `id` = 2 AND `last4` = '7900' AND `kind` = 'credit' AND `shortName` = ''")
+        db.execSQL("UPDATE `accounts` SET `shortName` = 'NBE' WHERE `id` = 3 AND `last4` = '0495' AND `shortName` = ''")
+    }
+}
+
 @Database(
     entities = [
         Account::class, Expense::class, Budget::class,
         Subscription::class, Installment::class, MerchantRule::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -118,7 +132,7 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "expense_tracker.db"
-                ).addMigrations(MIGRATION_1_2)
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .addCallback(object : RoomDatabase.Callback() {
                         override fun onCreate(db: SupportSQLiteDatabase) {
                             super.onCreate(db)
@@ -128,20 +142,23 @@ abstract class AppDatabase : RoomDatabase() {
                                         Account(
                                             id = SeedData.CIB_ACCOUNT_ID, name = "حساب CIB",
                                             bank = "CIB", kind = "debit", last4 = "5037",
-                                            linkedCardLast4 = SeedData.LINKED_DEBIT_CARD_LAST4, openingBalance = 0L
+                                            linkedCardLast4 = SeedData.LINKED_DEBIT_CARD_LAST4, openingBalance = 0L,
+                                            shortName = "CIB"
                                         )
                                     )
                                     insertAccount(
                                         Account(
                                             id = SeedData.CREDIT_CARD_ID, name = "كريديت كارد CIB",
-                                            bank = "CIB", kind = "credit", last4 = "7900", openingBalance = 0L
+                                            bank = "CIB", kind = "credit", last4 = "7900", openingBalance = 0L,
+                                            shortName = "Noon"
                                         )
                                     )
                                     insertAccount(
                                         Account(
                                             id = SeedData.NBE_ACCOUNT_ID, name = "حساب البنك الأهلي",
                                             bank = "NBE", kind = "debit", last4 = "0495",
-                                            linkedCardLast4 = "0495", openingBalance = 0L
+                                            linkedCardLast4 = "0495", openingBalance = 0L,
+                                            shortName = "NBE"
                                         )
                                     )
                                 }

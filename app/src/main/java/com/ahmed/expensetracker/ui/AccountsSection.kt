@@ -1,6 +1,17 @@
 package com.ahmed.expensetracker.ui
 
 import androidx.compose.ui.res.stringResource
+import com.ahmed.expensetracker.data.accountCircleLabel
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.border
+import androidx.compose.animation.animateColorAsState
 import com.ahmed.expensetracker.AppLanguage
 
 import android.content.Context
@@ -156,10 +167,12 @@ private fun accountMark(acc: Account): String = when {
 }
 
 /**
- * قائمة الحسابات الجانبية: بتظهر من اليمين (بداية RTL) من زرار فوق،
- * واختيار حساب بيقفلها ويرجع المحتوى بعرض الشاشة كله.
- * الكريديت بيظهر اللي اتصرف بس — من غير أي رصيد.
+ * قائمة الحسابات الجانبية: دواير صغيرة رأسية في النص — اسم قصير بس
+ * (CIB / Noon / NBE)، من غير كروت ولا أرقام ولا شرح.
+ * دوسة تختار الحساب وتقفل القائمة، وضغطة طويلة تفتح تعديل/حذف
+ * من غير ما تغيّر الاختيار. الإعدادات ثابتة تحت.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AccountDrawerContent(
     accounts: List<Account>,
@@ -179,124 +192,49 @@ fun AccountDrawerContent(
         drawerContainerColor = MaterialTheme.colorScheme.background
     ) {
         Column(
-            Modifier.padding(horizontal = 16.dp, vertical = 20.dp)
-                .verticalScroll(androidx.compose.foundation.rememberScrollState())
+            Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 20.dp)
         ) {
             Text(stringResource(R.string.accounts), fontWeight = FontWeight.Bold, fontSize = 22.sp)
-            Text(
-                stringResource(R.string.drawer_hint),
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
-                fontSize = 13.sp,
-                modifier = Modifier.padding(top = 4.dp, bottom = 16.dp)
-            )
-            accounts.forEach { acc ->
-                val selected = acc.id == selectedId
-                val accent = accountAccent(acc)
-                val accTotals = totals[acc.id] ?: AccountTotals(0L, 0L)
-                Card(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)
-                        .clickable { onSelect(acc) },
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (selected) accent.copy(alpha = 0.16f)
-                        else MaterialTheme.colorScheme.surface
-                    ),
-                    border = androidx.compose.foundation.BorderStroke(
-                        if (selected) 2.dp else 1.dp,
-                        if (selected) accent else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
-                    ),
-                    elevation = CardDefaults.cardElevation(defaultElevation = if (selected) 2.dp else 0.dp)
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            Modifier.size(48.dp).clip(CircleShape)
-                                .background(if (selected) accent else accent.copy(alpha = 0.18f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                accountMark(acc),
-                                color = if (selected) Color(0xFF0F172A) else accent,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 11.sp,
-                                maxLines = 1
-                            )
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(accountDisplayName(acc), fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                            val linked = acc.linkedCardLast4
-                            Text(
-                                "•••• ${acc.last4}" +
-                                    if (!linked.isNullOrBlank() && linked != acc.last4)
-                                        stringResource(R.string.linked_card, linked) else "",
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-                                fontSize = 12.sp
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                if (acc.isCredit) stringResource(R.string.spent) else stringResource(R.string.remaining),
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-                                fontSize = 11.sp
-                            )
-                            AnimatedAmount(
-                                value = if (acc.isCredit) accTotals.out
-                                else accTotals.remaining(acc.openingBalance),
-                                fontSize = 17.sp,
-                                color = accent
-                            )
-                        }
-                        if (selected) {
-                            Box(
-                                Modifier.size(28.dp).clip(CircleShape).background(accent),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    Icons.Default.Check,
-                                    contentDescription = stringResource(R.string.selected_account),
-                                    tint = Color(0xFF0F172A),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                    }
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
-                        horizontalArrangement = Arrangement.End
-                    ) {
-                        TextButton(onClick = { onEditAccount(acc) }) {
-                            Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(stringResource(R.string.edit), fontSize = 13.sp)
-                        }
-                        TextButton(onClick = { onDeleteAccount(acc) }) {
-                            Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp), tint = Red)
-                            Spacer(Modifier.width(4.dp))
-                            Text(stringResource(R.string.delete), fontSize = 13.sp, color = Red)
-                        }
-                    }
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-            Button(
-                onClick = onAddAccount,
-                colors = ButtonDefaults.buttonColors(containerColor = Green),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(Icons.Default.Add, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.add_account), fontWeight = FontWeight.Bold)
-            }
-            Text(
-                stringResource(R.string.add_account_hint),
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
-                fontSize = 12.sp,
-                modifier = Modifier.padding(top = 8.dp)
-            )
-            // ---------- الإعدادات: اللغة + المظهر ----------
             Spacer(Modifier.height(20.dp))
+            Column(
+                Modifier.weight(1f).fillMaxWidth()
+                    .verticalScroll(androidx.compose.foundation.rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                accounts.forEach { acc ->
+                    AccountCircle(
+                        account = acc,
+                        selected = acc.id == selectedId,
+                        onSelect = { onSelect(acc) },
+                        onEdit = { onEditAccount(acc) },
+                        onDelete = { onDeleteAccount(acc) }
+                    )
+                }
+                // دايرة إضافة حساب
+                val haptics = LocalHapticFeedback.current
+                Box(
+                    Modifier.size(56.dp).clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surface)
+                        .border(1.5.dp, Color(0xFF16A34A), CircleShape)
+                        .clickable {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onAddAccount()
+                        }
+                        .semantics { contentDescription = "add" },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Default.Add,
+                        contentDescription = stringResource(R.string.add_account),
+                        tint = Color(0xFF14532D),
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+            }
+            // ---------- الإعدادات: اللغة + المظهر ----------
+            Spacer(Modifier.height(12.dp))
             Text(stringResource(R.string.settings), fontWeight = FontWeight.Bold, fontSize = 18.sp)
             Text(
                 stringResource(R.string.language),
@@ -321,6 +259,85 @@ fun AccountDrawerContent(
             OutlinedButton(onClick = onToggleDark) {
                 Text(stringResource(if (dark) R.string.theme_light else R.string.theme_dark))
             }
+        }
+    }
+}
+
+/** دايرة حساب واحدة: 56dp، المختارة أخضر غامق والأبيض عليها، والباقي أخضر فاتح هادي. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun AccountCircle(
+    account: Account,
+    selected: Boolean,
+    onSelect: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val haptics = LocalHapticFeedback.current
+    var menuOpen by remember { mutableStateOf(false) }
+    val bg by animateColorAsState(
+        targetValue = if (selected) Color(0xFF14532D) else Color(0xFFDCFCE7),
+        animationSpec = tween(200), label = "circleBg"
+    )
+    val fg by animateColorAsState(
+        targetValue = if (selected) Color.White else Color(0xFF14532D),
+        animationSpec = tween(200), label = "circleFg"
+    )
+    val scale = remember { Animatable(1f) }
+    LaunchedEffect(selected) {
+        if (selected) {
+            scale.animateTo(1.08f, tween(100, easing = FastOutSlowInEasing))
+            scale.animateTo(1f, tween(100, easing = FastOutSlowInEasing))
+        }
+    }
+    val label = accountCircleLabel(account)
+    val displayName = accountDisplayName(account)
+    val selectedDesc = stringResource(R.string.selected_account)
+    Box {
+        Box(
+            Modifier.size(56.dp)
+                .graphicsLayer { scaleX = scale.value; scaleY = scale.value }
+                .clip(CircleShape)
+                .background(bg)
+                .combinedClickable(
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onSelect()
+                    },
+                    onLongClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        menuOpen = true
+                    }
+                )
+                .semantics {
+                    contentDescription = if (selected) "$displayName — $selectedDesc" else displayName
+                }
+                .padding(horizontal = 4.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                label,
+                color = fg,
+                fontWeight = FontWeight.Bold,
+                fontSize = if (label.length <= 4) 12.sp else 10.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
+            )
+        }
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.edit)) },
+                leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                onClick = { menuOpen = false; onEdit() }
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.delete), color = Red) },
+                leadingIcon = {
+                    Icon(Icons.Default.Delete, contentDescription = null, tint = Red, modifier = Modifier.size(18.dp))
+                },
+                onClick = { menuOpen = false; onDelete() }
+            )
         }
     }
 }

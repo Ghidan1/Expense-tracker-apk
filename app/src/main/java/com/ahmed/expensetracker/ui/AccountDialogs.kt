@@ -137,6 +137,7 @@ fun AccountFormDialog(
     onClose: () -> Unit
 ) {
     var name by remember { mutableStateOf(existing?.let { accountDisplayName(it) } ?: "") }
+    var shortName by remember { mutableStateOf(existing?.shortName ?: "") }
     var bank by remember { mutableStateOf(existing?.bank ?: "") }
     var kind by remember { mutableStateOf(existing?.kind ?: "debit") }
     var last4 by remember { mutableStateOf(existing?.last4 ?: "") }
@@ -158,6 +159,13 @@ fun AccountFormDialog(
                 OutlinedTextField(
                     name, { name = it }, label = { Text(stringResource(R.string.account_name)) },
                     placeholder = { Text(stringResource(R.string.account_name_example)) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    shortName, { shortName = it.take(8) },
+                    label = { Text(stringResource(R.string.short_name_label)) },
+                    placeholder = { Text(stringResource(R.string.short_name_example)) },
+                    singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
@@ -224,14 +232,16 @@ fun AccountFormDialog(
                                 existing.copy(
                                     name = finalName, bank = bank.trim(), kind = kind,
                                     last4 = last4, linkedCardLast4 = linkedValue,
-                                    openingBalance = if (kind == "credit") 0L else (openingPiasters ?: 0L)
+                                    openingBalance = if (kind == "credit") 0L else (openingPiasters ?: 0L),
+                                    shortName = shortName.trim()
                                 )
                             ) { onClose() }
                         } else {
                             vm.addAccount(
                                 name = finalName, bank = bank.trim(), kind = kind,
                                 last4 = last4, linkedCardLast4 = linkedValue,
-                                openingBalance = if (kind == "credit") 0L else (openingPiasters ?: 0L)
+                                openingBalance = if (kind == "credit") 0L else (openingPiasters ?: 0L),
+                                shortName = shortName.trim()
                             ) { onClose() }
                         }
                     }

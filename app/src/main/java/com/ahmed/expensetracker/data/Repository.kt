@@ -245,8 +245,9 @@ class Repository(private val dao: ExpenseDao) {
 
     suspend fun addAccount(
         name: String, bank: String, kind: String,
-        last4: String, linkedCardLast4: String?, openingBalance: Long
-    ): Account = dao.createAccount(name, bank, kind, last4, linkedCardLast4, openingBalance)
+        last4: String, linkedCardLast4: String?, openingBalance: Long,
+        shortName: String = ""
+    ): Account = dao.createAccount(name, bank, kind, last4, linkedCardLast4, openingBalance, shortName)
 
     /** حذف حساب بكل بياناته — false لو ده آخر حساب (مينفعش يتحذف). */
     suspend fun deleteAccount(accountId: Long): Boolean = dao.deleteAccountCascade(accountId)
@@ -475,6 +476,7 @@ class Repository(private val dao: ExpenseDao) {
                 put("kind", a.kind); put("last4", a.last4)
                 put("linkedCardLast4", a.linkedCardLast4 ?: JSONObject.NULL)
                 put("openingBalance", a.openingBalance)
+                put("shortName", a.shortName)
             })
         }
         root.put("accounts", accArr)
@@ -572,7 +574,13 @@ fun parseImportJson(json: String): ImportData? {
                     kind = kind,
                     last4 = last4,
                     linkedCardLast4 = linked,
-                    openingBalance = if (kind == "credit") 0L else money(o, "openingBalance")
+                    openingBalance = if (kind == "credit") 0L else money(o, "openingBalance"),
+                    // ملفات قديمة من غير shortName: بيتولّد الافتراضي (CIB/Noon/NBE للجاهزة)
+                    shortName = o.optString("shortName", "").trim().ifBlank {
+                        defaultShortName(
+                            o.optString("name", "").trim(), o.optString("bank", "").trim(), kind, last4
+                        )
+                    }
                 )
             }
         }

@@ -1,5 +1,6 @@
 package com.ahmed.expensetracker.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -51,10 +52,36 @@ data class Account(
     val kind: String,        // "debit" أو "credit"
     val last4: String,       // "5037" / "7900" / "0495"
     val linkedCardLast4: String? = null, // 9014 لحساب 5037، 0495 نفسه لحساب NBE
-    val openingBalance: Long = 0L // قروش — للخصم المباشر فقط؛ الكريديت لا رصيد له
+    val openingBalance: Long = 0L, // قروش — للخصم المباشر فقط؛ الكريديت لا رصيد له
+    // اسم قصير لدايرة اختيار الحساب في القائمة الجانبية بس — الاسم الكامل زي ما هو في كل حتة تانية.
+    @ColumnInfo(defaultValue = "") val shortName: String = ""
 ) {
     val isCredit: Boolean get() = kind == "credit"
 }
+
+/**
+ * الاسم القصير الافتراضي لدايرة الحساب: الحسابات الجاهزة ليها أسماء معروفة
+ * (CIB / Noon للكريديت / NBE)، وغيرها بيتولّد من البنك أو اسم الحساب.
+ */
+fun defaultShortName(name: String, bank: String, kind: String, last4: String): String {
+    when {
+        last4 == "5037" -> return "CIB"
+        kind == "credit" && last4 == "7900" -> return "Noon"
+        last4 == "0495" -> return "NBE"
+    }
+    val bankClean = bank.trim()
+    if (bankClean.isNotEmpty() && bankClean.length <= 5) return bankClean
+    val words = name.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+    val generic = setOf("حساب", "كريديت", "كارد", "بطاقة", "account", "card", "credit")
+    val pick = words.firstOrNull { it.lowercase() !in generic } ?: words.firstOrNull() ?: bankClean
+    return pick.take(5).ifBlank { last4.take(4) }
+}
+
+/** اللي بيظهر جوه دايرة الحساب: الاسم القصير المحفوظ، أو الافتراضي لو فاضي. */
+fun accountCircleLabel(account: Account): String =
+    account.shortName.trim().ifBlank {
+        defaultShortName(account.name, account.bank, account.kind, account.last4)
+    }
 
 @Entity(
     tableName = "expenses",
