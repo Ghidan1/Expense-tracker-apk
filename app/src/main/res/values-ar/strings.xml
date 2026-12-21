@@ -322,7 +322,6 @@
     <!-- Dawaya-style settings, themes and auto-update (v2.6.0) -->
     <string name="theme">السمة</string>
     <string name="choose_theme">اختر السمة</string>
-    <string name="close">إغلاق</string>
     <string name="auto_update">التحديث التلقائي</string>
     <string name="app_page">صفحة التطبيق</string>
     <string name="check_update">تحقق من تحديث</string>

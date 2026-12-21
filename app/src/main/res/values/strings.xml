@@ -301,7 +301,6 @@
     <!-- Dawaya-style settings, themes and auto-update (v2.6.0) -->
     <string name="theme">Theme</string>
     <string name="choose_theme">Choose theme</string>
-    <string name="close">Close</string>
     <string name="auto_update">Auto-update</string>
     <string name="app_page">App page</string>
     <string name="check_update">Check update</string>
