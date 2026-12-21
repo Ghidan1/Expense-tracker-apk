@@ -318,4 +318,23 @@
     <string name="create_and_save">إنشاء الحساب وحفظ العملية</string>
     <string name="pending_saved_msg">%1$d اتحفظ في محتاج تصنيف</string>
     <string name="unknown_decision_needed">اختار هتعمل إيه في الرقم الجديد الأول.</string>
+
+    <!-- Dawaya-style settings, themes and auto-update (v2.6.0) -->
+    <string name="theme">السمة</string>
+    <string name="choose_theme">اختر السمة</string>
+    <string name="close">إغلاق</string>
+    <string name="auto_update">التحديث التلقائي</string>
+    <string name="app_page">صفحة التطبيق</string>
+    <string name="check_update">تحقق من تحديث</string>
+    <string name="system_settings">إعدادات النظام</string>
+    <string name="checking_update">بنبص على تحديث…</string>
+    <string name="up_to_date">انت على أحدث نسخة ✓</string>
+    <string name="update_check_failed">معرفناش نتحقق من التحديث، اتأكد من الإنترنت وجرب تاني</string>
+    <string name="update_available_title">في تحديث جديد 🎉</string>
+    <string name="update_available_body">النسخة %1$s جاهزة. تحب تنزلها دلوقتي جوه التطبيق؟</string>
+    <string name="download_update">نزّل التحديث</string>
+    <string name="later">بعدين</string>
+    <string name="downloading_update">بينزّل التحديث… %1$d%%</string>
+    <string name="update_download_failed">معرفناش ننزل التحديث، جرب تاني أو نزّله من صفحة التطبيق</string>
+    <string name="privacy_note">بياناتك المالية على موبايلك بس، والإنترنت للتحقق من التحديثات فقط.</string>
 </resources>

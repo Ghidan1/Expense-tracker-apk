@@ -46,6 +46,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -185,20 +188,30 @@ fun AccountDrawerContent(
     language: String = AppLanguage.ARABIC,
     onLanguageChange: (String) -> Unit = {},
     dark: Boolean = false,
-    onToggleDark: () -> Unit = {}
+    onToggleDark: () -> Unit = {},
+    themeId: String = WalletThemes[0].id,
+    onThemeChange: (String) -> Unit = {},
+    autoUpdate: Boolean = true,
+    onAutoUpdateChange: (Boolean) -> Unit = {},
+    onOpenWebpage: () -> Unit = {},
+    onCheckUpdate: () -> Unit = {},
+    updateMessage: String? = null
 ) {
+    val context = LocalContext.current
+    var showThemes by remember { mutableStateOf(false) }
+    val currentTheme = walletTheme(themeId)
     ModalDrawerSheet(
         modifier = Modifier.width(300.dp),
         drawerContainerColor = MaterialTheme.colorScheme.background
     ) {
         Column(
-            Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 20.dp)
+            Modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 20.dp)
         ) {
             Text(stringResource(R.string.accounts), fontWeight = FontWeight.Bold, fontSize = 22.sp)
             Spacer(Modifier.height(20.dp))
             Column(
-                Modifier.weight(1f).fillMaxWidth()
-                    .verticalScroll(androidx.compose.foundation.rememberScrollState()),
+                Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
@@ -250,15 +263,163 @@ fun AccountDrawerContent(
                     onLanguageChange(AppLanguage.ENGLISH)
                 }
             }
-            Text(
-                stringResource(R.string.appearance),
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
-                fontSize = 13.sp,
-                modifier = Modifier.padding(top = 10.dp, bottom = 4.dp)
-            )
-            OutlinedButton(onClick = onToggleDark) {
-                Text(stringResource(if (dark) R.string.theme_light else R.string.theme_dark))
+            Row(
+                Modifier.fillMaxWidth().padding(top = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(stringResource(R.string.theme_dark), fontWeight = FontWeight.Bold)
+                Switch(checked = dark, onCheckedChange = { onToggleDark() })
             }
+            Spacer(Modifier.height(10.dp))
+            // Dawaya-style compact theme row: palette, name, three color dots, chevron.
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                modifier = Modifier.fillMaxWidth().clickable { showThemes = true }
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        Modifier.size(42.dp).background(currentTheme.soft, RoundedCornerShape(12.dp)),
+                        contentAlignment = Alignment.Center
+                    ) { Text("🎨", fontSize = 20.sp) }
+                    Spacer(Modifier.width(10.dp))
+                    Text(stringResource(R.string.theme), fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Spacer(Modifier.weight(1f))
+                    Box {
+                        Box(Modifier.size(20.dp).offset(x = 28.dp)
+                            .background(currentTheme.soft, CircleShape)
+                            .border(1.5.dp, Color.White, CircleShape))
+                        Box(Modifier.size(20.dp).offset(x = 14.dp)
+                            .background(currentTheme.bright, CircleShape)
+                            .border(1.5.dp, Color.White, CircleShape))
+                        Box(Modifier.size(20.dp)
+                            .background(currentTheme.primary, CircleShape)
+                            .border(1.5.dp, Color.White, CircleShape))
+                    }
+                    Spacer(Modifier.width(54.dp))
+                    Text(
+                        if (language == AppLanguage.ARABIC) currentTheme.arName else currentTheme.enName,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
+                        fontSize = 13.sp, maxLines = 1
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(if (language == AppLanguage.ARABIC) "‹" else "›", fontSize = 20.sp)
+                }
+            }
+            if (showThemes) {
+                AlertDialog(
+                    onDismissRequest = { showThemes = false },
+                    title = { Text(stringResource(R.string.choose_theme)) },
+                    text = {
+                        Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                            WalletThemes.forEach { theme ->
+                                Row(
+                                    Modifier.fillMaxWidth()
+                                        .clickable { onThemeChange(theme.id); showThemes = false }
+                                        .padding(vertical = 12.dp, horizontal = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box {
+                                        Box(Modifier.size(22.dp).offset(x = 30.dp)
+                                            .background(theme.soft, CircleShape)
+                                            .border(1.5.dp, Color.White, CircleShape))
+                                        Box(Modifier.size(22.dp).offset(x = 15.dp)
+                                            .background(theme.bright, CircleShape)
+                                            .border(1.5.dp, Color.White, CircleShape))
+                                        Box(Modifier.size(22.dp)
+                                            .background(theme.primary, CircleShape)
+                                            .border(1.5.dp, Color.White, CircleShape))
+                                    }
+                                    Spacer(Modifier.width(58.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            if (language == AppLanguage.ARABIC) theme.arName else theme.enName,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(theme.enName, fontSize = 13.sp,
+                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
+                                    }
+                                    if (theme.id == themeId) {
+                                        Text("✓", color = theme.primary, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { showThemes = false }) {
+                            Text(stringResource(R.string.close))
+                        }
+                    }
+                )
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(top = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(stringResource(R.string.auto_update), fontWeight = FontWeight.Bold)
+                Switch(checked = autoUpdate, onCheckedChange = onAutoUpdateChange)
+            }
+            Spacer(Modifier.height(8.dp))
+            // Dawaya-style segmented pair split by a pipeline divider.
+            Card(
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = currentTheme.soft),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        Modifier.weight(1f).clickable { onOpenWebpage() }.padding(vertical = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text("🌐", fontSize = 22.sp)
+                        Spacer(Modifier.height(4.dp))
+                        Text(stringResource(R.string.app_page), fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold, color = currentTheme.primary)
+                    }
+                    Box(Modifier.width(1.5.dp).fillMaxHeight(0.65f)
+                        .background(currentTheme.primary.copy(alpha = 0.35f)))
+                    Column(
+                        Modifier.weight(1f).clickable { onCheckUpdate() }.padding(vertical = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text("🔄", fontSize = 22.sp)
+                        Spacer(Modifier.height(4.dp))
+                        Text(stringResource(R.string.check_update), fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold, color = currentTheme.primary)
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            OutlinedButton(
+                onClick = {
+                    context.startActivity(
+                        android.content.Intent(
+                            android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:" + context.packageName)
+                        )
+                    )
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("⚙️ " + stringResource(R.string.system_settings)) }
+            updateMessage?.let {
+                Spacer(Modifier.height(10.dp))
+                Text(it, color = currentTheme.primary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            }
+            Spacer(Modifier.height(12.dp))
+            Text(
+                stringResource(R.string.privacy_note),
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
+                fontSize = 13.sp
+            )
         }
     }
 }

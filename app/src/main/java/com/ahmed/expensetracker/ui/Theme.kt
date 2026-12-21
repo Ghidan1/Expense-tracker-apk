@@ -134,15 +134,42 @@ val CairoFont = FontFamily(
     Font(R.font.cairo_bold, FontWeight.Bold)
 )
 
-fun lightScheme() = lightColorScheme(
-    primary = Green, secondary = Amber, error = Red,
-    background = Color(0xFFF4F6F2), surface = Color.White,
+/** Dawaya-style themes. WalletWise green remains the default identity. */
+data class WalletTheme(
+    val id: String,
+    val arName: String,
+    val enName: String,
+    val primary: Color,
+    val bright: Color,
+    val soft: Color,
+    val bg: Color
+)
+
+val WalletThemes = listOf(
+    WalletTheme("walletwise", "سكينة المالية", "WalletWise", Green, GreenBright, Color(0xFFDFF0E8), Color(0xFFF4F6F2)),
+    WalletTheme("ocean", "المحيطي", "Ocean", Color(0xFF0A4D7A), Color(0xFF1283C4), Color(0xFFE1F0F8), Color(0xFFF7FAFC)),
+    WalletTheme("rose", "الورد والصنوبر", "Rosé Pine", Color(0xFFB23A5B), Color(0xFFD45D7E), Color(0xFFF9E3EA), Color(0xFFFCF6F7)),
+    WalletTheme("violet", "صباح بنفسجي", "Violet Morning", Color(0xFF4B3F9E), Color(0xFF6C5CE7), Color(0xFFE6E2FA), Color(0xFFF7F6FC)),
+    WalletTheme("buddy", "رفيق", "Buddy", Color(0xFF9A6200), Color(0xFFF0A63C), Color(0xFFFFF0D6), Color(0xFFFCFAF3)),
+    WalletTheme("night", "ليل فلكي", "Night Sky", Color(0xFF23255E), Color(0xFF3D4099), Color(0xFFE0E1F2), Color(0xFFF4F5FA)),
+    WalletTheme("candy", "حلوى", "Candy", Color(0xFF6A4AE0), Color(0xFF9B7BFF), Color(0xFFEBE4FF), Color(0xFFFAF8FF)),
+    WalletTheme("breathe", "تنفّس", "Breathe", Color(0xFFC75B12), Color(0xFFF07818), Color(0xFFFBE7D6), Color(0xFFFCF8F3))
+)
+
+fun walletTheme(id: String?): WalletTheme =
+    WalletThemes.firstOrNull { it.id == id } ?: WalletThemes[0]
+
+fun lightScheme(theme: WalletTheme = WalletThemes[0]) = lightColorScheme(
+    primary = theme.primary, secondary = Amber, error = Red,
+    background = theme.bg, surface = Color.White,
+    primaryContainer = theme.soft, onPrimaryContainer = theme.primary,
     onPrimary = Color.White, onBackground = Color(0xFF1A1A1A), onSurface = Color(0xFF1A1A1A)
 )
 
-fun darkScheme() = darkColorScheme(
-    primary = GreenBright, secondary = AmberDark, error = Color(0xFFFF8A80),
+fun darkScheme(theme: WalletTheme = WalletThemes[0]) = darkColorScheme(
+    primary = theme.bright, secondary = AmberDark, error = Color(0xFFFF8A80),
     background = Color(0xFF0D120E), surface = Color(0xFF171E19),
+    primaryContainer = theme.primary, onPrimaryContainer = Color.White,
     onPrimary = Color(0xFF06281C), onBackground = Color(0xFFE8EDE9), onSurface = Color(0xFFE8EDE9)
 )
 

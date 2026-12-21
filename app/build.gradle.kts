@@ -12,12 +12,27 @@ android {
         applicationId = "com.ahmed.expensetracker"
         minSdk = 24
         targetSdk = 34
-        versionCode = 8
-        versionName = "2.5.0"
+        versionCode = 9
+        versionName = "2.6.0"
+    }
+
+    // Fixed signing key (from CI secrets) so updates install over old versions.
+    signingConfigs {
+        create("walletwise") {
+            val ksPath = System.getenv("WALLETWISE_KEYSTORE_PATH")
+            if (ksPath != null) {
+                storeFile = file(ksPath)
+                storePassword = System.getenv("WALLETWISE_KEYSTORE_PASSWORD")
+                keyAlias = "walletwise"
+                keyPassword = System.getenv("WALLETWISE_KEYSTORE_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
         release {
+            if (System.getenv("WALLETWISE_KEYSTORE_PATH") != null)
+                signingConfig = signingConfigs.getByName("walletwise")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -28,6 +43,8 @@ android {
         // النسخة الموزعة debug-signed زي الإصدارات اللي فاتت (عشان التثبيت فوقها)،
         // بس مضغوطة بـ R8 عشان الحجم والسرعة.
         debug {
+            if (System.getenv("WALLETWISE_KEYSTORE_PATH") != null)
+                signingConfig = signingConfigs.getByName("walletwise")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -77,6 +94,7 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.5")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.5")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 
     // Room — local offline storage
     implementation("androidx.room:room-runtime:2.6.1")

@@ -1,14 +1,15 @@
-# WalletWise — تطبيق أندرويد أصلي v2.3.0
+# WalletWise — تطبيق أندرويد أصلي v2.6.0
 # Expense Tracker — Native Android app (Kotlin + Jetpack Compose + Room)
 
 تطبيق أندرويد أصلي لمتابعة المصاريف، بالعربي (RTL) والإنجليزي (LTR)
-وبالجنيه المصري، يعمل أوفلاين بالكامل بدون سيرفر — كل البيانات محفوظة
-محليًا على الموبايل باستخدام Room / SQLite. نسخة طبق الأصل من متتبع
-المصاريف (نسخة الويب).
+وبالجنيه المصري، كل البيانات المالية محفوظة محليًا على الموبايل باستخدام Room / SQLite.
+الإنترنت اختياري للتحقق من تحديثات GitHub وتنزيلها فقط، ولا تُرسل أي بيانات مالية.
+صفحة التطبيق: https://ghidan1.github.io/Expense-tracker-apk/
 
 A native Android expense tracker in Arabic (RTL) and English (LTR), in
-Egyptian pounds, fully offline with no server — all data is stored locally
-on the phone with Room / SQLite.
+Egyptian pounds, all financial data is stored locally on the phone with Room / SQLite.
+Internet is optional and only checks/downloads GitHub updates; no financial data is sent.
+App page: https://ghidan1.github.io/Expense-tracker-apk/
 
 ## المميزات
 
@@ -45,6 +46,7 @@ on the phone with Room / SQLite.
   + بطاقة لكل قسط مع القسط الجاي المحسوب + "دفعت قسط الشهر ده" + تعديل وحذف.
 - تصدير/استيراد نسخة JSON كاملة (كل البيانات) — دي طريقة نقل بياناتك
   من نسخة الويب.
+- إعدادات على طريقة دوايا (v2.6.0): لغة، وضع ليلي، 8 سمات ملونة، تحديث تلقائي اختياري، صفحة تطبيق، وتحقق يدوي من التحديث.
 - ثيم فاتح/داكن (محفوظ) بخط Cairo، وأسابيع بتبدأ السبت.
 
 ## إزاي تبني الـ APK
@@ -63,7 +65,7 @@ on the phone with Room / SQLite.
   الويب تلقائيًا. لنقل بياناتك: استخدم تصدير/استيراد JSON.
 - **مفيش بيانات بنكية حقيقية في الكود:** الحسابات موجودة بالاسم وآخر
   4 أرقام فقط، وأرصدة افتتاحية صفر — هتظبّط رصيدك من "تعديل الرصيد".
-- **مفيش إذن إنترنت:** التطبيق أوفلاين تمامًا.
+- **إذن الإنترنت للتحديث فقط (v2.6.0):** التحقق من GitHub وتنزيل التحديث داخل التطبيق بموافقة المستخدم؛ لا تُرسل بيانات مالية أو بنكية.
 - اللغة: الواجهة عربي وإنجليزي بالكامل (تبديل من الإعدادات)، والاتجاه
   RTL/LTR حسب اللغة. التواريخ الداخلية بصيغة `yyyy-MM-dd`.
 

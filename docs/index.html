@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WalletWise — مصاريفك وحساباتك وأقساطك في مكان واحد</title>
+<meta name="description" content="WalletWise: متابع مصاريف وحسابات وأقساط عربي وإنجليزي، إضافة من رسائل البنك، سمات ملونة، تحديث تلقائي، وبياناتك المالية على موبايلك فقط.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="WalletWise — مصاريفك وحساباتك وأقساطك في مكان واحد">
+<meta property="og:description" content="حسابات منفصلة، أقساط كريديت، إضافة من رسالة بنكية، 8 سمات، وتحديث تلقائي. بياناتك على موبايلك.">
+<meta property="og:url" content="https://ghidan1.github.io/Expense-tracker-apk/">
+<meta property="og:image" content="https://ghidan1.github.io/Expense-tracker-apk/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://ghidan1.github.io/Expense-tracker-apk/og.jpg">
+<link rel="icon" href="icon.png">
+<style>
+:root{--green:#0A6E4E;--bright:#12855E;--mint:#3ECF9B;--amber:#F0A63C;--ink:#17352A}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,'Segoe UI',Tahoma,sans-serif;color:var(--ink);background:linear-gradient(180deg,#F7FAF7,#EAF4EE);line-height:1.75;overflow-x:hidden}
+header{position:relative;background:linear-gradient(160deg,var(--green),var(--bright) 70%,#20A878);color:#fff;text-align:center;padding:44px 20px 40px;overflow:hidden}
+header:before,header:after{content:"💳";position:absolute;font-size:82px;opacity:.13;animation:float 7s ease-in-out infinite}
+header:before{top:10px;inset-inline-start:5%}header:after{bottom:2px;inset-inline-end:6%;animation-delay:-3s}
+@keyframes float{0%,100%{transform:translateY(0) rotate(-8deg)}50%{transform:translateY(-16px) rotate(8deg)}}
+.icon{width:104px;height:104px;border-radius:28px;box-shadow:0 14px 34px rgba(0,0,0,.28)}
+h1{margin:8px 0 2px;font-size:48px}header p{margin:0 auto;max-width:620px;opacity:.95;font-size:18px}
+.download{display:inline-block;margin-top:22px;background:#fff;color:var(--green);font-weight:800;font-size:19px;padding:14px 38px;border-radius:999px;text-decoration:none;box-shadow:0 8px 24px rgba(0,0,0,.2);transition:transform .25s,box-shadow .25s}
+.download:hover{transform:translateY(-3px) scale(1.03);box-shadow:0 14px 30px rgba(0,0,0,.25)}
+.meta{margin-top:12px;font-size:14px;opacity:.9}main{max-width:920px;margin:0 auto;padding:6px 16px}
+h2{color:var(--green);margin:30px 0 8px;font-size:26px;text-align:center}
+.carousel{position:relative}.track{display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;padding:14px 8px 18px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.track::-webkit-scrollbar{display:none}.card{flex:0 0 min(78%,320px);scroll-snap-align:center;background:#fff;border:1px solid #D9EADF;border-radius:24px;padding:26px 24px;text-align:center;min-height:210px;box-shadow:0 8px 22px rgba(10,110,78,.10);transition:transform .35s,box-shadow .35s;transform:scale(.94);opacity:.75}
+.card.active{transform:scale(1.02) rotate(-.5deg);opacity:1;box-shadow:0 18px 36px rgba(10,110,78,.20)}
+.card .emoji{font-size:46px;display:block;margin-bottom:8px}.card h3{margin:0 0 6px;color:var(--green);font-size:21px}.card p{margin:0;color:#42564D}
+.nav{position:absolute;top:50%;transform:translateY(-50%);z-index:2;width:44px;height:44px;border:none;border-radius:50%;background:#fff;color:var(--green);font-size:22px;cursor:pointer;box-shadow:0 6px 16px rgba(10,110,78,.25)}
+.nav.prev{inset-inline-start:-4px}.nav.next{inset-inline-end:-4px}.dots{text-align:center}.dots button{width:10px;height:10px;border-radius:50%;border:none;background:#BFDCCB;margin:0 4px;cursor:pointer;padding:0;transition:all .3s}.dots button.on{width:28px;border-radius:99px;background:var(--bright)}
+.hint{text-align:center;color:#71867B;font-size:13px;margin:0}
+.themes{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;padding:6px 0 4px}.theme{width:82px;text-align:center;font-size:13px;color:#42564D}.theme .dot{width:52px;height:52px;border-radius:17px;margin:0 auto 5px;box-shadow:inset 0 -10px 18px rgba(0,0,0,.12);transition:transform .3s}.theme:hover .dot{transform:scale(1.14) rotate(-5deg)}
+details{background:#fff;border:1px solid #D9EADF;border-radius:18px;padding:4px 22px;margin:12px 0;box-shadow:0 4px 14px rgba(10,110,78,.05)}
+summary{cursor:pointer;font-weight:800;color:var(--green);font-size:19px;padding:14px 0;list-style:none}summary::-webkit-details-marker{display:none}summary:after{content:"＋";float:left;color:var(--bright)}details[open] summary:after{content:"－"}details p{margin:0 0 16px;color:#334B40}
+.note{background:#FFF3DF;border:1px solid var(--amber);border-radius:14px;padding:10px 16px}footer{text-align:center;color:#637A6E;padding:26px 20px 40px;font-size:14px}a{color:var(--bright)}
+.lang{position:absolute;top:16px;inset-inline-end:16px;z-index:3;background:rgba(255,255,255,.18);color:#fff;border:1px solid rgba(255,255,255,.55);border-radius:999px;padding:7px 16px;font-size:15px;font-weight:700;cursor:pointer}
+html[dir=ltr] summary:after{float:right}@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+<button class="lang" id="langBtn">🌐 English</button>
+<img class="icon" src="icon.png" alt="WalletWise">
+<h1>WalletWise</h1>
+<p data-en="Your expenses, accounts and installments in one calm place: separate accounts, credit installments, add from a bank message, and your financial data stays on your phone.">مصاريفك وحساباتك وأقساطك في مكان واحد هادي: حسابات منفصلة، أقساط كريديت، إضافة من رسالة بنكية، وبياناتك المالية على موبايلك بس.</p>
+<a class="download" href="https://github.com/Ghidan1/Expense-tracker-apk/releases/latest/download/WalletWise.apk" data-en="⬇ Download WalletWise.apk">⬇ تحميل WalletWise.apk</a>
+<div class="meta" data-en="Android · Arabic & English · Free · Auto-update">أندرويد · عربي وإنجليزي · مجاني · تحديث تلقائي</div>
+</header>
+<main>
+<h2 data-en="What does it do? ✨">بيعمل إيه؟ ✨</h2>
+<div class="carousel">
+<button class="nav prev" aria-label="السابق">›</button>
+<div class="track" id="track">
+<div class="card"><span class="emoji">🏦</span><h3 data-en="Separate accounts">حسابات منفصلة</h3><p data-en="Every account has its own balance and movements, with calm account circles in the drawer. Credit cards show spent only.">كل حساب برصيده وحركاته لوحده، ودواير حسابات هادية في الدرج. الكريديت بيظهر المصروف بس.</p></div>
+<div class="card"><span class="emoji">💬</span><h3 data-en="Add from a bank message">إضافة من رسالة بنكية</h3><p data-en="Share or paste a bank SMS and WalletWise reads the amount and account, blocks duplicates, and asks you when a number is new — never guessing.">شارك أو الصق رسالة البنك، وWalletWise يقرأ المبلغ والحساب ويمنع التكرار، ويسألك لو الرقم جديد من غير ما يخمّن.</p></div>
+<div class="card"><span class="emoji">🧾</span><h3 data-en="Installments">الأقساط</h3><p data-en="Track credit-card installments, paid and remaining amounts, and what is due next month and over the next three months.">تابع أقساط الكريديت، المدفوع والمتبقي، واللي جاي الشهر الجاي وفي التلات شهور الجايين.</p></div>
+<div class="card"><span class="emoji">📊</span><h3 data-en="Clear summaries">ملخصات واضحة</h3><p data-en="Today, this month, categories, budgets and subscriptions, with search and movement history.">النهاردة والشهر والتصنيفات والميزانيات والاشتراكات، مع بحث وسجل حركات واضح.</p></div>
+<div class="card"><span class="emoji">🎨</span><h3 data-en="8 themes">8 سمات</h3><p data-en="Dawaya-style settings with language, dark mode, and eight color themes you switch instantly.">إعدادات على طريقة دوايا: لغة ووضع ليلي و8 سمات ملونة تبدّل بينها فورًا.</p></div>
+<div class="card"><span class="emoji">🔄</span><h3 data-en="Auto-update">تحديث تلقائي</h3><p data-en="Optional update check on app open, download inside the app with progress, and install only with your approval.">تشيك اختياري على التحديث عند فتح التطبيق، تنزيل جوه التطبيق بنسبة تقدم، وتثبيت بموافقتك بس.</p></div>
+<div class="card"><span class="emoji">🪟</span><h3 data-en="Widget and backup">ودجت ونسخ احتياطي</h3><p data-en="A home-screen widget, installment reminders, and JSON export/import you control.">ودجت على الشاشة الرئيسية، تنبيهات أقساط، وتصدير واستيراد JSON تحت سيطرتك.</p></div>
+<div class="card"><span class="emoji">🔒</span><h3 data-en="Private by design">خصوصية من الأساس</h3><p data-en="No accounts, no ads, no trackers. Financial data stays on your phone; internet is only for update checks.">لا حسابات ولا إعلانات ولا تتبع. بياناتك المالية على موبايلك، والإنترنت للتحقق من التحديثات فقط.</p></div>
+</div>
+<button class="nav next" aria-label="التالي">‹</button>
+</div>
+<div class="dots" id="dots"></div>
+<p class="hint" data-en="Swipe left and right 👆">اسحب يمين وشمال 👆</p>
+
+<h2 data-en="Themes 🎨">السمات 🎨</h2>
+<div class="themes">
+<div class="theme"><div class="dot" style="background:linear-gradient(145deg,#3ECF9B,#0A6E4E)"></div><span data-en="WalletWise">سكينة المالية</span></div>
+<div class="theme"><div class="dot" style="background:linear-gradient(145deg,#1283C4,#0A4D7A)"></div><span data-en="Ocean">المحيطي</span></div>
+<div class="theme"><div class="dot" style="background:linear-gradient(145deg,#D45D7E,#B23A5B)"></div><span data-en="Rosé Pine">الورد والصنوبر</span></div>
+<div class="theme"><div class="dot" style="background:linear-gradient(145deg,#6C5CE7,#4B3F9E)"></div><span data-en="Violet Morning">صباح بنفسجي</span></div>
+<div class="theme"><div class="dot" style="background:linear-gradient(145deg,#F0A63C,#9A6200)"></div><span data-en="Buddy">رفيق</span></div>
+<div class="theme"><div class="dot" style="background:linear-gradient(145deg,#3D4099,#23255E)"></div><span data-en="Night Sky">ليل فلكي</span></div>
+<div class="theme"><div class="dot" style="background:linear-gradient(145deg,#9B7BFF,#6A4AE0)"></div><span data-en="Candy">حلوى</span></div>
+<div class="theme"><div class="dot" style="background:linear-gradient(145deg,#F07818,#C75B12)"></div><span data-en="Breathe">تنفّس</span></div>
+</div>
+
+<details>
+<summary data-en="📲 Install">📲 التثبيت</summary>
+<p data-en-html="Download <b>WalletWise.apk</b> from the button above and install it. Android may ask to allow installing from your browser the first time — that is normal outside the Play Store.">نزّل <b>WalletWise.apk</b> من الزر اللي فوق وثبّته. أندرويد ممكن يطلب السماح بالتثبيت من المتصفح أول مرة، دي خطوة عادية خارج متجر Play.</p>
+<p class="note" data-en="One-time upgrade from v2.5.0 or older: export a JSON backup from the old app first, uninstall it, install WalletWise.apk, then import the backup. Future updates install over the top preserving data.">ترقية مرة واحدة من v2.5.0 أو أقدم: صدّر نسخة احتياطية JSON من التطبيق القديم أولًا، احذفه، ثبّت WalletWise.apk، وبعدين استورد النسخة الاحتياطية. التحديثات الجاية هتتثبت فوق بعضها وبياناتك محفوظة.</p>
+</details>
+<details>
+<summary data-en="🔒 Privacy policy">🔒 سياسة الخصوصية</summary>
+<p data-en="Your financial data, accounts, balances, installments, and bank-message text stay on your phone only and are never sent to any server. No ads, no trackers, no accounts. The only internet use is the optional check for a new update on GitHub and downloading that update, with no financial or personal data. Backup is a JSON file you export and share yourself.">بياناتك المالية وحساباتك وأرصدتك وأقساطك ونصوص رسائل البنك محفوظة على موبايلك فقط، ولا تُرسل لأي خادم. لا إعلانات ولا أدوات تتبع ولا حسابات. الاتصال الوحيد بالإنترنت هو التحقق الاختياري من تحديث جديد على GitHub وتنزيله، ولا يتضمن أي بيانات مالية أو شخصية. النسخ الاحتياطي ملف JSON تصدّره وتشاركه بنفسك.</p>
+</details>
+<details>
+<summary data-en="📜 Terms of use">📜 شروط الاستخدام</summary>
+<p data-en="WalletWise is a personal tracking and organization tool only, not a bank, accounting, tax, or financial-advice service. You are responsible for checking balances and entries against your bank records and for keeping your own backup. The app is provided as-is without warranties, and the developer is not liable for loss caused by incorrect entries, missed reminders, device loss, or deleted data.">WalletWise أداة شخصية للتتبع والتنظيم فقط، وليس بنكًا أو خدمة محاسبة أو ضرائب أو نصيحة مالية. أنت مسؤول عن مراجعة الأرصدة والحركات مقابل سجلات البنك وعن الاحتفاظ بنسختك الاحتياطية. يُقدَّم التطبيق «كما هو» دون أي ضمانات، ولا يتحمل المطوّر مسؤولية أي خسارة ناتجة عن إدخال خاطئ أو تنبيه فائت أو فقدان الجهاز أو حذف البيانات.</p>
+</details>
+<details>
+<summary data-en="© Copyright">© حقوق الملكية</summary>
+<p data-en-html="© 2026 Ahmed Ghidan. All rights reserved. The name WalletWise, its logo and design belong to its owner; republishing, selling, or modifying and distributing the app without written permission is not allowed. Source code is available on <a href=&quot;https://github.com/Ghidan1/Expense-tracker-apk&quot;>GitHub</a> to view.">© 2026 أحمد غيضان. جميع الحقوق محفوظة. اسم WalletWise وشعاره وتصميم التطبيق ملك لصاحبه، ولا يجوز إعادة نشر التطبيق أو بيعه أو تعديله وتوزيعه دون إذن كتابي. الكود المصدري متاح على <a href="https://github.com/Ghidan1/Expense-tracker-apk">GitHub</a> للاطلاع.</p>
+</details>
+</main>
+<footer><span data-en="WalletWise — made with love in Egypt 🇪🇬">WalletWise — صُنع بحب في مصر 🇪🇬</span> · <a href="https://github.com/Ghidan1/Expense-tracker-apk/releases" data-en="All releases">كل الإصدارات</a></footer>
+<script>
+const track=document.getElementById('track'),cards=[...track.children],dotsBox=document.getElementById('dots');
+let idx=0,timer,touching=false;
+cards.forEach((_,i)=>{const b=document.createElement('button');b.setAttribute('aria-label','كارت '+(i+1));b.onclick=()=>{go(i);restart()};dotsBox.appendChild(b)});
+const dots=[...dotsBox.children];
+function go(i){idx=(i+cards.length)%cards.length;const c=cards[idx];track.scrollTo({left:c.offsetLeft-(track.clientWidth-c.clientWidth)/2,behavior:'smooth'});paint()}
+function paint(){cards.forEach((c,i)=>c.classList.toggle('active',i===idx));dots.forEach((d,i)=>d.classList.toggle('on',i===idx))}
+function onScreen(){const r=track.getBoundingClientRect();return r.bottom>80&&r.top<window.innerHeight-80}
+function restart(){clearInterval(timer);timer=setInterval(()=>{if(!touching&&onScreen())go(idx+1)},3500)}
+document.querySelector('.nav.next').onclick=()=>{go(idx+1);restart()};
+document.querySelector('.nav.prev').onclick=()=>{go(idx-1);restart()};
+let scrollT;track.addEventListener('scroll',()=>{clearTimeout(scrollT);scrollT=setTimeout(()=>{const mid=track.scrollLeft+track.clientWidth/2;let best=0,bd=1e9;cards.forEach((c,i)=>{const d=Math.abs(c.offsetLeft+c.clientWidth/2-mid);if(d<bd){bd=d;best=i}});idx=best;paint()},90)},{passive:true});
+track.addEventListener('pointerdown',()=>touching=true);
+const release=()=>{touching=false;restart()};
+track.addEventListener('pointerup',release);track.addEventListener('pointercancel',release);track.addEventListener('touchend',release,{passive:true});
+document.querySelectorAll('details').forEach(d=>d.addEventListener('toggle',()=>{if(d.open)document.querySelectorAll('details[open]').forEach(o=>{if(o!==d)o.open=false})}));
+const langBtn=document.getElementById('langBtn');let english=false;
+document.querySelectorAll('[data-en],[data-en-html]').forEach(el=>el.dataset.arHtml=el.innerHTML);
+langBtn.onclick=()=>{english=!english;document.documentElement.lang=english?'en':'ar';document.documentElement.dir=english?'ltr':'rtl';document.title=english?'WalletWise — expenses, accounts and installments in one place':'WalletWise — مصاريفك وحساباتك وأقساطك في مكان واحد';langBtn.textContent=english?'🌐 العربية':'🌐 English';document.querySelectorAll('[data-en],[data-en-html]').forEach(el=>{el.innerHTML=english?(el.dataset.enHtml||el.dataset.en):el.dataset.arHtml})};
+paint();restart();
+</script>
+</body>
+</html>

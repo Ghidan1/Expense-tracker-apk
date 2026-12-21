@@ -297,4 +297,23 @@
     <string name="create_and_save">Create account and save</string>
     <string name="pending_saved_msg">%1$d saved to needs-sorting</string>
     <string name="unknown_decision_needed">Choose what to do with the new number first.</string>
+
+    <!-- Dawaya-style settings, themes and auto-update (v2.6.0) -->
+    <string name="theme">Theme</string>
+    <string name="choose_theme">Choose theme</string>
+    <string name="close">Close</string>
+    <string name="auto_update">Auto-update</string>
+    <string name="app_page">App page</string>
+    <string name="check_update">Check update</string>
+    <string name="system_settings">System settings</string>
+    <string name="checking_update">Checking for updates…</string>
+    <string name="up_to_date">You are up to date ✓</string>
+    <string name="update_check_failed">Could not check for updates. Check your internet and try again.</string>
+    <string name="update_available_title">Update available 🎉</string>
+    <string name="update_available_body">Version %1$s is ready. Download it now inside the app?</string>
+    <string name="download_update">Download update</string>
+    <string name="later">Later</string>
+    <string name="downloading_update">Downloading update… %1$d%%</string>
+    <string name="update_download_failed">Could not download the update. Try again or use the app page.</string>
+    <string name="privacy_note">Your financial data stays on your phone; internet is only for update checks.</string>
 </resources>

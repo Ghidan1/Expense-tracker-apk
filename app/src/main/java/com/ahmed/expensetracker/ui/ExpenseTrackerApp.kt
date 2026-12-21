@@ -5,6 +5,7 @@ import androidx.compose.material3.TabRow
 import androidx.compose.ui.res.stringResource
 import com.ahmed.expensetracker.AppLanguage
 import com.ahmed.expensetracker.LocaleHelper
+import com.ahmed.expensetracker.Update
 import com.ahmed.expensetracker.displayCategory
 import com.ahmed.expensetracker.displayNote
 
@@ -203,6 +204,33 @@ fun ExpenseTrackerApp(
     }
     var showBalance by remember { mutableStateOf(false) }
     var showExportImport by remember { mutableStateOf(false) }
+    var themeId by remember { mutableStateOf(prefs.getString("wallet_theme", WalletThemes[0].id) ?: WalletThemes[0].id) }
+    val walletTheme = walletTheme(themeId)
+    var autoUpdate by remember { mutableStateOf(Update.isAutoUpdateEnabled(context)) }
+    var updateRelease by remember { mutableStateOf<Update.Release?>(null) }
+    var updateMessage by remember { mutableStateOf<String?>(null) }
+    var downloadingUpdate by remember { mutableStateOf(false) }
+    var updateProgress by remember { mutableStateOf(0) }
+    val checkingMsg = stringResource(R.string.checking_update)
+    val upToDateMsg = stringResource(R.string.up_to_date)
+    val checkFailedMsg = stringResource(R.string.update_check_failed)
+    val downloadFailedMsg = stringResource(R.string.update_download_failed)
+    fun checkForUpdate(manual: Boolean) {
+        if (manual) updateMessage = checkingMsg
+        scope.launch {
+            when (val result = Update.check(context)) {
+                is Update.CheckResult.Available -> {
+                    updateRelease = result.release
+                    updateMessage = null
+                }
+                Update.CheckResult.UpToDate -> if (manual) updateMessage = upToDateMsg
+                Update.CheckResult.Failed -> if (manual) updateMessage = checkFailedMsg
+            }
+        }
+    }
+    LaunchedEffect(Unit) {
+        if (autoUpdate) checkForUpdate(manual = false)
+    }
 
     // اتجاه الواجهة حسب اللغة: عربي RTL، إنجليزي LTR — الدرج والتبويبات والسحب بيقلبوا معاه
     val layoutDirection =
@@ -212,7 +240,7 @@ fun ExpenseTrackerApp(
 
     androidx.compose.runtime.CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
         MaterialTheme(
-            colorScheme = if (dark) darkScheme() else lightScheme(),
+            colorScheme = if (dark) darkScheme(walletTheme) else lightScheme(walletTheme),
             typography = MaterialTheme.typography.copy(
                 bodyLarge = MaterialTheme.typography.bodyLarge.copy(fontFamily = CairoFont),
                 bodyMedium = MaterialTheme.typography.bodyMedium.copy(fontFamily = CairoFont),
@@ -258,7 +286,27 @@ fun ExpenseTrackerApp(
                             val nd = !dark
                             vm.setDarkTheme(nd)
                             prefs.edit().putBoolean("dark_theme", nd).apply()
-                        }
+                        },
+                        themeId = themeId,
+                        onThemeChange = { newTheme ->
+                            themeId = newTheme
+                            prefs.edit().putString("wallet_theme", newTheme).apply()
+                        },
+                        autoUpdate = autoUpdate,
+                        onAutoUpdateChange = { enabled ->
+                            autoUpdate = enabled
+                            Update.setAutoUpdateEnabled(context, enabled)
+                        },
+                        onOpenWebpage = {
+                            context.startActivity(
+                                android.content.Intent(
+                                    android.content.Intent.ACTION_VIEW,
+                                    Uri.parse(Update.WEBPAGE_URL)
+                                )
+                            )
+                        },
+                        onCheckUpdate = { checkForUpdate(manual = true) },
+                        updateMessage = updateMessage
                     )
                 }
             ) {
@@ -530,6 +578,48 @@ fun ExpenseTrackerApp(
                 BalanceDialog(account = selected, vm = vm) { showBalance = false }
             }
             if (showExportImport) ExportImportDialog(vm) { showExportImport = false }
+            updateRelease?.let { release ->
+                AlertDialog(
+                    onDismissRequest = { if (!downloadingUpdate) updateRelease = null },
+                    title = { Text(stringResource(R.string.update_available_title)) },
+                    text = {
+                        Column {
+                            Text(stringResource(R.string.update_available_body, release.version))
+                            if (downloadingUpdate) {
+                                Spacer(Modifier.height(14.dp))
+                                LinearProgressIndicator(
+                                    progress = { updateProgress / 100f },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                Text(stringResource(R.string.downloading_update, updateProgress))
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(
+                            enabled = !downloadingUpdate,
+                            onClick = {
+                                downloadingUpdate = true
+                                updateProgress = 0
+                                scope.launch {
+                                    val ok = Update.downloadAndInstall(context, release) { progress ->
+                                        updateProgress = progress
+                                    }
+                                    downloadingUpdate = false
+                                    if (ok) updateRelease = null else updateMessage = downloadFailedMsg
+                                }
+                            }
+                        ) { Text(stringResource(R.string.download_update)) }
+                    },
+                    dismissButton = {
+                        TextButton(
+                            enabled = !downloadingUpdate,
+                            onClick = { updateRelease = null }
+                        ) { Text(stringResource(R.string.later)) }
+                    }
+                )
+            }
             deletingExpense?.let { e ->
                 AlertDialog(
                     onDismissRequest = { deletingExpense = null },
