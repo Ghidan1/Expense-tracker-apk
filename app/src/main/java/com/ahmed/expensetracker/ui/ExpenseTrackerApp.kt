@@ -11,6 +11,7 @@ import com.ahmed.expensetracker.displayNote
 
 import android.content.Context
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -209,6 +210,8 @@ fun ExpenseTrackerApp(
     var showBalance by remember { mutableStateOf(false) }
     var showExportImport by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    // بحث وتصفية الحركات: مرفوعة هنا عشان زرار باك يقفلها قبل ما يغير التبويب
+    var filtersExpanded by remember { mutableStateOf(false) }
     var themeId by remember { mutableStateOf(prefs.getString("wallet_theme", WalletThemes[0].id) ?: WalletThemes[0].id) }
     val walletTheme = walletTheme(themeId)
     var autoUpdate by remember { mutableStateOf(Update.isAutoUpdateEnabled(context)) }
@@ -242,6 +245,29 @@ fun ExpenseTrackerApp(
         if (language == AppLanguage.ARABIC) LayoutDirection.Rtl else LayoutDirection.Ltr
     val movementDeletedMsg = stringResource(R.string.movement_deleted)
     val undoLabel = stringResource(R.string.undo)
+
+    val effectiveTab =
+        if (tab == HomeTab.INSTALLMENTS && selected?.isCredit != true)
+            HomeTab.OVERVIEW else tab
+
+    // ---------- زرار باك / إيماءة الرجوع ----------
+    // الأولوية: ورقة الإعدادات، ثم الدرج، ثم قفل بحث الحركات، ثم الرجوع
+    // لنظرة عامة، وبس لو مفيش حاجة مفتوحة وانت في نظرة عامة يخرج.
+    // الحوارات (AlertDialog/Dialog) بتقفل نفسها بباك أصلًا من نافذتها،
+    // فمش بنتعامل معاها هنا عشان ميحصلش قفل مزدوج.
+    BackHandler(enabled = showSettings) { showSettings = false }
+    BackHandler(enabled = !showSettings && drawerState.isOpen) {
+        scope.launch { drawerState.close() }
+    }
+    BackHandler(
+        enabled = !showSettings && !drawerState.isOpen &&
+            effectiveTab == HomeTab.MOVEMENTS && filtersExpanded
+    ) { filtersExpanded = false }
+    BackHandler(
+        enabled = !showSettings && !drawerState.isOpen &&
+            effectiveTab != HomeTab.OVERVIEW &&
+            !(effectiveTab == HomeTab.MOVEMENTS && filtersExpanded)
+    ) { vm.setHomeTab(HomeTab.OVERVIEW) }
 
     androidx.compose.runtime.CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
         MaterialTheme(
@@ -390,9 +416,6 @@ fun ExpenseTrackerApp(
                             add(HomeTab.INSTALLMENTS to R.string.tab_installments)
                         }
                     }
-                    val effectiveTab =
-                        if (tab == HomeTab.INSTALLMENTS && selected?.isCredit != true)
-                            HomeTab.OVERVIEW else tab
                     TabRow(
                         selectedTabIndex = tabs.indexOfFirst { it.first == effectiveTab }
                             .coerceAtLeast(0),
@@ -470,7 +493,6 @@ fun ExpenseTrackerApp(
                                 // البحث والفلاتر أكورديون مقفول افتراضيًا عشان الحركات
                                 // تاخد الشاشة؛ بيقفل تلقائيًا أول ما تسحب لتحت،
                                 // وبيفتح يدويًا بس من الهيدر (مفيش فتح تلقائي عند الطلوع)
-                                var filtersExpanded by remember { mutableStateOf(false) }
                                 val movementsListState = rememberLazyListState()
                                 LaunchedEffect(movementsListState) {
                                     var prevIndex = 0

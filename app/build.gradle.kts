@@ -12,8 +12,8 @@ android {
         applicationId = "com.ahmed.expensetracker"
         minSdk = 24
         targetSdk = 34
-        versionCode = 12
-        versionName = "2.8.0"
+        versionCode = 13
+        versionName = "2.8.1"
     }
 
     // Fixed signing key (from CI secrets) so updates install over old versions.

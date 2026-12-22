@@ -76,18 +76,14 @@ jobs:
             WalletWise ${{ github.ref_name }} — تطبيق متابعة مصاريف وحسابات وأقساط، عربي وإنجليزي:
             WalletWise ${{ github.ref_name }} — expenses, accounts and installments tracker, Arabic & English:
 
-            الجديد في v2.8.0 — الإعدادات بقت ورقة هادية فوق الصفحة:
-            - زرار إعدادات (ترس) في الهيدر وتحت درج الحسابات بيفتح ورقة بتطلع بأنيميشن ناعم فوق الصفحة اللي انت واقف عندها، والسحب لتحت أو باك أو زرار القفل بيرجعك لنفس مكانك
-            - الإعدادات كلها متجمعة في أكورديون هادي، قسم واحد مفتوح في كل مرة وكل قسم مقفول بيبين ملخصه: المظهر (اللغة والداكن والسمات الثمانية)، كشف الكريديت (أيام الإصدار والتنبيه والدفع)، التحديثات (التلقائي وصفحة التطبيق والتحقق)، والنسخ الاحتياطي (تصدير واستيراد)
-            - درج الحسابات رجع خفيف: دواير الحسابات وإضافة حساب وزرار الإعدادات بس
-            - دورة كشف الكريديت وبحث وتصفية الحركات اللي بيقفلوا زي ما هما من v2.7.1
+            الجديد في v2.8.1 — إصلاح زرار باك:
+            - باك أو إيماءة الرجوع مبقتش تقفل التطبيق على طول: بتقفل ورقة الإعدادات لو مفتوحة، ثم درج الحسابات، ثم بحث وتصفية الحركات لو مفتوحين، ثم ترجعك لتبويب نظرة عامة، وبس وانت في نظرة عامة ومفيش حاجة مفتوحة بتخرج من التطبيق
+            - الحوارات بتقفل بباك زي ما هي، وورقة الإعدادات ودورة كشف الكريديت وبحث الحركات من غير تغيير
             - الخصوصية: بياناتك المالية والبنكية على موبايلك بس؛ الإنترنت للتحقق من التحديثات وتنزيلها فقط
 
-            What's new in v2.8.0 — settings are now a calm sheet over the page:
-            - A settings gear in the header and at the bottom of the accounts drawer opens a sheet that slides up gently over the page you are on; swipe down, back, or the close button returns you to the same place
-            - All settings gathered in a calm accordion, one section open at a time with a summary on each closed row: Appearance (language, dark mode, 8 themes), Credit statement (issue/reminder/due days), Updates (auto-update, app page, check), and Backup (export/import)
-            - The accounts drawer is slim again: account circles, add account, and the settings button only
-            - Credit statement cycle and collapsible movements search & filters unchanged from v2.7.1
+            What's new in v2.8.1 — back button fix:
+            - Back / the back gesture no longer closes the app outright: it closes the settings sheet if open, then the accounts drawer, then movements search & filters if expanded, then returns to the Overview tab, and only exits from Overview with nothing open
+            - Dialogs still close with back as before; settings sheet, credit statement cycle and movements search unchanged
             - Privacy: financial and bank data stays on your phone; internet is only for checking and downloading updates
 
             مهم مرة واحدة عند الترقية من v2.5.0 أو أقدم: صدّر نسخة احتياطية JSON من التطبيق الحالي أولًا، ثم احذف النسخة القديمة، ثبّت WalletWise.apk، واستورد النسخة الاحتياطية. بعد كده التحديثات هتتثبت فوق بعضها وبياناتك محفوظة.
