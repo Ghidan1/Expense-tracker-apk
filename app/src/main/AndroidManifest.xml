@@ -7,6 +7,8 @@
     <!-- INTERNET is used ONLY to check GitHub for app updates. No financial data is sent. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- إعادة جدولة تنبيه كشف الكريديت بعد إعادة تشغيل الموبايل -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
         android:allowBackup="true"
@@ -46,6 +48,16 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/expense_widget_info" />
+        </receiver>
+        <receiver
+            android:name=".work.StatementReminderReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="com.ahmed.expensetracker.STATEMENT_FIRE" />
+                <action android:name="com.ahmed.expensetracker.STATEMENT_PAID" />
+                <action android:name="com.ahmed.expensetracker.STATEMENT_LATER" />
+            </intent-filter>
         </receiver>
         <provider
             android:name="androidx.core.content.FileProvider"

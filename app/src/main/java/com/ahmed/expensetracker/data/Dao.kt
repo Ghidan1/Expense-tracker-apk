@@ -67,6 +67,9 @@ interface ExpenseDao {
     @Query("DELETE FROM installments WHERE accountId = :accountId")
     suspend fun deleteInstallmentsForAccount(accountId: Long)
 
+    @Query("DELETE FROM statement_payments WHERE accountId = :accountId")
+    suspend fun deleteStatementPaymentsForAccount(accountId: Long)
+
     /** أقساط كل حسابات الكريديت (للتوقّع) — مش مربوطة بحساب بعينه. */
     @Query(
         "SELECT i.* FROM installments i JOIN accounts a ON i.accountId = a.id " +
@@ -111,6 +114,7 @@ interface ExpenseDao {
         deleteBudgetsForAccount(accountId)
         deleteSubscriptionsForAccount(accountId)
         deleteInstallmentsForAccount(accountId)
+        deleteStatementPaymentsForAccount(accountId)
         deleteLinkedDigitsForAccount(accountId)
         deleteAccountById(accountId)
         return true
@@ -159,6 +163,13 @@ interface ExpenseDao {
             "FROM expenses WHERE accountId = :accountId AND date BETWEEN :fromDate AND :toDate"
     )
     fun rangeTotalsFlow(accountId: Long, fromDate: String, toDate: String): Flow<RangeTotalsRow>
+
+    @Query(
+        "SELECT COALESCE(SUM(CASE WHEN direction = 'out' THEN amount ELSE 0 END), 0) AS outTotal, " +
+            "COALESCE(SUM(CASE WHEN direction = 'in' THEN amount ELSE 0 END), 0) AS inTotal " +
+            "FROM expenses WHERE accountId = :accountId AND date BETWEEN :fromDate AND :toDate"
+    )
+    suspend fun rangeTotalsList(accountId: Long, fromDate: String, toDate: String): RangeTotalsRow
 
     @Query(
         "SELECT date, COALESCE(SUM(amount), 0) AS outTotal FROM expenses " +
@@ -292,6 +303,29 @@ interface ExpenseDao {
     @Query("DELETE FROM merchant_rules")
     suspend fun deleteAllMerchantRules()
 
+    // ---------- سداد كشوفات الكريديت ----------
+    @Query("SELECT * FROM statement_payments WHERE accountId = :accountId ORDER BY statementMonth DESC")
+    fun statementPaymentsFlow(accountId: Long): Flow<List<StatementPayment>>
+
+    @Query("SELECT * FROM statement_payments ORDER BY accountId, statementMonth")
+    suspend fun allStatementPayments(): List<StatementPayment>
+
+    @Query("SELECT * FROM statement_payments WHERE accountId = :accountId")
+    suspend fun statementPaymentsForAccount(accountId: Long): List<StatementPayment>
+
+    /** تأكيد دفع كشف — IGNORE عشان الدوس مرتين/التنبيه والزرار مع بعض ميكرروش. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertStatementPayment(payment: StatementPayment): Long
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertStatementPayments(payments: List<StatementPayment>)
+
+    @Query("DELETE FROM statement_payments WHERE accountId = :accountId AND statementMonth = :statementMonth")
+    suspend fun deleteStatementPayment(accountId: Long, statementMonth: String)
+
+    @Query("DELETE FROM statement_payments")
+    suspend fun deleteAllStatementPayments()
+
     /**
      * استبدال كل البيانات في معاملة واحدة: لو أي خطوة فشلت، البيانات القديمة تفضل زي ما هي.
      * الـ JSON بيتحلّل ويتحقق منه بالكامل قبل ما نوصل هنا أصلًا.
@@ -305,7 +339,8 @@ interface ExpenseDao {
         installments: List<Installment>,
         merchantRules: List<MerchantRule>,
         linkedDigits: List<LinkedDigit> = emptyList(),
-        pending: List<PendingTransaction> = emptyList()
+        pending: List<PendingTransaction> = emptyList(),
+        statementPayments: List<StatementPayment> = emptyList()
     ) {
         // الحسابات نفسها بتستبدل بالكامل — حسابات صاحب الملف بتتنشأ زي ما هي
         // بنفس الـ ids، فكل الحركات/الأقساط/الميزانيات بتفضل مربوطة صح.
@@ -314,6 +349,7 @@ interface ExpenseDao {
         deleteAllSubscriptions()
         deleteAllInstallments()
         deleteAllMerchantRules()
+        deleteAllStatementPayments()
         deleteAllLinkedDigits()
         deleteAllPending()
         deleteAllAccounts()
@@ -325,6 +361,10 @@ interface ExpenseDao {
         if (merchantRules.isNotEmpty()) upsertMerchantRules(merchantRules)
         // ربط/وارد بيشاور على حسابات مش في الملف بيترمي — مفيش بيانات يتيمة
         val accountIds = accounts.map { it.id }.toSet()
+        val validPayments = statementPayments.filter { it.accountId in accountIds }
+        if (validPayments.isNotEmpty()) {
+            insertStatementPayments(validPayments.map { it.copy(id = 0) })
+        }
         val validLinks = linkedDigits.filter { it.accountId in accountIds }
         if (validLinks.isNotEmpty()) upsertLinkedDigits(validLinks)
         if (pending.isNotEmpty()) insertPending(pending.map { it.copy(id = 0) })

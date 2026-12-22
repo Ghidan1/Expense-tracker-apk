@@ -195,7 +195,10 @@ fun AccountDrawerContent(
     onAutoUpdateChange: (Boolean) -> Unit = {},
     onOpenWebpage: () -> Unit = {},
     onCheckUpdate: () -> Unit = {},
-    updateMessage: String? = null
+    updateMessage: String? = null,
+    // إعدادات دورة كشف الكريديت في منطقة الإعدادات (لو الحساب المختار كريديت)
+    statementAccount: Account? = null,
+    onStatementSettingsChange: (Account) -> Unit = {}
 ) {
     val context = LocalContext.current
     var showThemes by remember { mutableStateOf(false) }
@@ -364,6 +367,59 @@ fun AccountDrawerContent(
             ) {
                 Text(stringResource(R.string.auto_update), fontWeight = FontWeight.Bold)
                 Switch(checked = autoUpdate, onCheckedChange = onAutoUpdateChange)
+            }
+            // إعدادات دورة كشف الكريديت — كارت هادي زي كارت السمة، بيفتح خطوات الأيام
+            if (statementAccount != null && statementAccount.isCredit) {
+                var showStatementSettings by remember { mutableStateOf(false) }
+                Spacer(Modifier.height(10.dp))
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    modifier = Modifier.fillMaxWidth().clickable { showStatementSettings = !showStatementSettings }
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                Modifier.size(42.dp).background(currentTheme.soft, RoundedCornerShape(12.dp)),
+                                contentAlignment = Alignment.Center
+                            ) { Text("🧾", fontSize = 20.sp) }
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(stringResource(R.string.statement_settings), fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                Text(
+                                    stringResource(
+                                        R.string.statement_settings_summary,
+                                        statementAccount.statementDay,
+                                        statementAccount.statementConfirmDay,
+                                        statementAccount.statementDueDay
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
+                                    fontSize = 13.sp
+                                )
+                            }
+                            Text(if (showStatementSettings) "⌄" else if (language == AppLanguage.ARABIC) "‹" else "›", fontSize = 20.sp)
+                        }
+                        if (showStatementSettings) {
+                            Spacer(Modifier.height(8.dp))
+                            StatementDayStepper(
+                                label = stringResource(R.string.statement_day_label),
+                                day = statementAccount.statementDay
+                            ) { onStatementSettingsChange(statementAccount.copy(statementDay = it)) }
+                            StatementDayStepper(
+                                label = stringResource(R.string.statement_due_day_label),
+                                day = statementAccount.statementDueDay
+                            ) { onStatementSettingsChange(statementAccount.copy(statementDueDay = it)) }
+                            StatementDayStepper(
+                                label = stringResource(R.string.statement_confirm_day_label),
+                                day = statementAccount.statementConfirmDay
+                            ) { onStatementSettingsChange(statementAccount.copy(statementConfirmDay = it)) }
+                            Text(
+                                stringResource(R.string.statement_reminder_note, statementAccount.statementConfirmDay),
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f), fontSize = 13.sp
+                            )
+                        }
+                    }
+                }
             }
             Spacer(Modifier.height(8.dp))
             // Dawaya-style segmented pair split by a pipeline divider.
@@ -553,5 +609,109 @@ fun InstallmentForecastCard(forecast: InstallmentForecast) {
                 fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
             )
         }
+    }
+}
+
+/**
+ * عدّادا دورة كشف الكريديت: الكشف الصادر المستحق (بزرار تأكيد الدفع)
+ * والدورة الجديدة اللي بتتراكم من بعد يوم الإصدار، مع إعدادات الأيام.
+ * الكريديت لسه "اتصرف بس" — مفيش رصيد ولا متبقي في أي حتة هنا.
+ */
+@Composable
+fun CreditStatementCard(
+    acc: Account,
+    statement: CreditStatementUi,
+    onMarkPaid: () -> Unit,
+    onUndoPaid: () -> Unit
+) {
+    val context = LocalContext.current
+    var notifGranted by remember {
+        mutableStateOf(
+            Build.VERSION.SDK_INT < 33 ||
+                ContextCompat.checkSelfPermission(
+                    context, Manifest.permission.POST_NOTIFICATIONS
+                ) == PackageManager.PERMISSION_GRANTED
+        )
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        notifGranted = granted
+        if (granted) com.ahmed.expensetracker.work.StatementReminder.schedule(context)
+    }
+    AppCard {
+        // الكشف الصادر المستحق
+        Text(stringResource(R.string.statement_issued_title), fontWeight = FontWeight.Bold)
+        Text(
+            stringResource(
+                R.string.statement_period,
+                statement.issued.start.dayOfMonth, monthName(statement.issued.start.monthValue),
+                statement.issued.end.dayOfMonth, monthName(statement.issued.end.monthValue)
+            ),
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f), fontSize = 13.sp
+        )
+        if (statement.issuedPaid) {
+            Text(
+                stringResource(R.string.statement_paid_done),
+                fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, fontSize = 18.sp
+            )
+            TextButton(onClick = onUndoPaid) {
+                Text(stringResource(R.string.statement_undo_paid))
+            }
+        } else {
+            AnimatedAmount(statement.issuedAmount, 26.sp, color = Amber)
+            Text(
+                stringResource(
+                    R.string.statement_due_date,
+                    statement.issued.dueDate.dayOfMonth,
+                    monthName(statement.issued.dueDate.monthValue)
+                ),
+                color = Amber, fontWeight = FontWeight.Bold, fontSize = 13.sp
+            )
+            Spacer(Modifier.height(8.dp))
+            Button(
+                onClick = onMarkPaid,
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(stringResource(R.string.statement_paid_button)) }
+        }
+        Spacer(Modifier.height(12.dp))
+        // الدورة الجديدة المتراكمة
+        Text(stringResource(R.string.statement_accumulating_title), fontWeight = FontWeight.Bold)
+        AnimatedAmount(statement.accumulatingAmount, 22.sp, color = MaterialTheme.colorScheme.primary)
+        Text(
+            stringResource(
+                R.string.statement_accumulating_note,
+                statement.accumulating.start.dayOfMonth,
+                monthName(statement.accumulating.start.monthValue),
+                monthName(statement.accumulating.statementMonth.monthValue)
+            ),
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f), fontSize = 13.sp
+        )
+        if (!notifGranted) {
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = { permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(stringResource(R.string.statement_enable_notifications)) }
+        }
+    }
+}
+
+/** اختيار يوم من الشهر (1–31) بزرارين ناقص/زائد. */
+@Composable
+private fun StatementDayStepper(label: String, day: Int, onChange: (Int) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, modifier = Modifier.weight(1f), fontSize = 14.sp)
+        OutlinedButton(onClick = { onChange((day - 1).coerceAtLeast(1)) }) { Text("−") }
+        Text(
+            "$day", fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 10.dp)
+        )
+        OutlinedButton(onClick = { onChange((day + 1).coerceAtMost(31)) }) { Text("+") }
     }
 }

@@ -135,13 +135,36 @@ val MIGRATION_3_4 = object : Migration(3, 4) {
     }
 }
 
+/**
+ * ترحيل v4 -> v5: دورة كشف حساب الكريديت — أعمدة أيام الكشف على الحساب
+ * (إصدار 20 / دفع 15 / تأكيد 28 افتراضيًا) + جدول سداد الكشوفات.
+ * إضافة بس — كل البيانات والأرصدة والأقساط زي ما هي.
+ */
+val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `accounts` ADD COLUMN `statementDay` INTEGER NOT NULL DEFAULT 20")
+        db.execSQL("ALTER TABLE `accounts` ADD COLUMN `statementDueDay` INTEGER NOT NULL DEFAULT 15")
+        db.execSQL("ALTER TABLE `accounts` ADD COLUMN `statementConfirmDay` INTEGER NOT NULL DEFAULT 28")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `statement_payments` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`accountId` INTEGER NOT NULL, `statementMonth` TEXT NOT NULL, `amount` INTEGER NOT NULL, " +
+                "`paidDate` TEXT NOT NULL, `createdAt` INTEGER NOT NULL)"
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_statement_payments_accountId_statementMonth` " +
+                "ON `statement_payments` (`accountId`, `statementMonth`)"
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_statement_payments_accountId` ON `statement_payments` (`accountId`)")
+    }
+}
+
 @Database(
     entities = [
         Account::class, Expense::class, Budget::class,
         Subscription::class, Installment::class, MerchantRule::class,
-        LinkedDigit::class, PendingTransaction::class
+        LinkedDigit::class, PendingTransaction::class, StatementPayment::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -156,7 +179,7 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "expense_tracker.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .addCallback(object : RoomDatabase.Callback() {
                         override fun onCreate(db: SupportSQLiteDatabase) {
                             super.onCreate(db)

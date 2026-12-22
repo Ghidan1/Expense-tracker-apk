@@ -315,4 +315,26 @@
     <string name="downloading_update">Downloading update… %1$d%%</string>
     <string name="update_download_failed">Could not download the update. Try again or use the app page.</string>
     <string name="privacy_note">Your financial data stays on your phone; internet is only for update checks.</string>
+    <!-- Credit statement cycle (v2.7.0) -->
+    <string name="statement_issued_title">Statement due</string>
+    <string name="statement_period">%1$d %2$s – %3$d %4$s</string>
+    <string name="statement_due_date">Pay by %1$d %2$s</string>
+    <string name="statement_paid_button">I paid this statement</string>
+    <string name="statement_paid_done">Paid ✓ — counter reset</string>
+    <string name="statement_undo_paid">Undo</string>
+    <string name="statement_accumulating_title">New cycle accumulating</string>
+    <string name="statement_accumulating_note">From %1$d %2$s — goes on the %3$s statement</string>
+    <string name="statement_settings">Statement settings</string>
+    <string name="statement_settings_summary">Issued day %1$d · reminder day %2$d · due day %3$d</string>
+    <string name="statement_day_label">Statement issue day</string>
+    <string name="statement_due_day_label">Payment due day (next month)</string>
+    <string name="statement_confirm_day_label">Pay-confirm reminder day (salary day)</string>
+    <string name="statement_reminder_note">Reminder on day %1$d, repeated on the 10th and 14th if unpaid.</string>
+    <string name="statement_enable_notifications">Enable statement reminders</string>
+    <string name="statement_notif_title">Did you pay the %1$s statement?</string>
+    <string name="statement_notif_text">Amount due %1$s — pay by %2$d %3$s.</string>
+    <string name="statement_paid_yes">Yes, paid</string>
+    <string name="statement_not_yet">Not yet</string>
+    <string name="statement_channel_name">Credit statement reminders</string>
+    <string name="statement_channel_desc">Asks on salary day whether the credit statement was paid</string>
 </resources>

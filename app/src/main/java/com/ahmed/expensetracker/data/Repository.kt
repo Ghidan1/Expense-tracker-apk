@@ -269,6 +269,27 @@ class Repository(private val dao: ExpenseDao) {
 
     fun creditInstallments() = dao.creditInstallmentsFlow()
 
+    // ---------- دورة كشف حساب الكريديت ----------
+    fun statementPayments(accountId: Long) = dao.statementPaymentsFlow(accountId)
+
+    /**
+     * تأكيد دفع كشف: بيعلّم الكشف مدفوع فيتصفر عدّاده من الشاشة —
+     * العمليات نفسها ما بتتمسش، وعدّاد الدورة الجديدة بيكمل زي ما هو.
+     */
+    suspend fun markStatementPaid(accountId: Long, statementMonth: String, amount: Long) {
+        dao.insertStatementPayment(
+            StatementPayment(
+                accountId = accountId, statementMonth = statementMonth,
+                amount = amount, paidDate = LocalDate.now().toString(),
+                createdAt = System.currentTimeMillis()
+            )
+        )
+    }
+
+    /** التراجع عن تأكيد دفع كشف (لو اتداس بالغلط). */
+    suspend fun unmarkStatementPaid(accountId: Long, statementMonth: String) =
+        dao.deleteStatementPayment(accountId, statementMonth)
+
     suspend fun addAccount(
         name: String, bank: String, kind: String,
         last4: String, linkedCardLast4: String?, openingBalance: Long,
@@ -720,6 +741,9 @@ class Repository(private val dao: ExpenseDao) {
                 put("linkedCardLast4", a.linkedCardLast4 ?: JSONObject.NULL)
                 put("openingBalance", a.openingBalance)
                 put("shortName", a.shortName)
+                put("statementDay", a.statementDay)
+                put("statementDueDay", a.statementDueDay)
+                put("statementConfirmDay", a.statementConfirmDay)
             })
         }
         root.put("accounts", accArr)
@@ -763,6 +787,13 @@ class Repository(private val dao: ExpenseDao) {
                 put("createdAt", t.createdAt)
             })
         })
+        root.put("statementPayments", JSONArray().apply {
+            for (sp in dao.allStatementPayments()) put(JSONObject().apply {
+                put("accountId", sp.accountId); put("statementMonth", sp.statementMonth)
+                put("amount", sp.amount); put("paidDate", sp.paidDate)
+                put("createdAt", sp.createdAt)
+            })
+        })
         root.put("merchantRules", JSONArray().apply {
             for (r in dao.allMerchantRules()) put(JSONObject().apply {
                 put("merchantKey", r.merchantKey); put("category", r.category)
@@ -782,7 +813,7 @@ class Repository(private val dao: ExpenseDao) {
         dao.replaceAllData(
             data.accounts, data.expenses, data.budgets,
             data.subscriptions, data.installments, data.merchantRules,
-            data.linkedDigits, data.pending
+            data.linkedDigits, data.pending, data.statementPayments
         )
         true
     }
@@ -797,7 +828,8 @@ data class ImportData(
     val installments: List<Installment>,
     val merchantRules: List<MerchantRule>,
     val linkedDigits: List<LinkedDigit> = emptyList(),
-    val pending: List<PendingTransaction> = emptyList()
+    val pending: List<PendingTransaction> = emptyList(),
+    val statementPayments: List<StatementPayment> = emptyList()
 )
 
 /**
@@ -840,7 +872,11 @@ fun parseImportJson(json: String): ImportData? {
                         defaultShortName(
                             o.optString("name", "").trim(), o.optString("bank", "").trim(), kind, last4
                         )
-                    }
+                    },
+                    // ملفات قديمة من غير أيام الكشف: الافتراضي 20/15/28
+                    statementDay = o.optInt("statementDay", 20).coerceIn(1, 31),
+                    statementDueDay = o.optInt("statementDueDay", 15).coerceIn(1, 31),
+                    statementConfirmDay = o.optInt("statementConfirmDay", 28).coerceIn(1, 31)
                 )
             }
         }
@@ -943,6 +979,23 @@ fun parseImportJson(json: String): ImportData? {
                 )
             }
         }
+        // سداد كشوفات الكريديت (ملفات قديمة من غيره بتستورد عادي)
+        val statementPayments = mutableListOf<StatementPayment>()
+        root.optJSONArray("statementPayments")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val accId = o.optLong("accountId", -1)
+                val month = o.optString("statementMonth", "").trim()
+                if (accId > 0 && month.matches(Regex("\\d{4}-\\d{2}"))) {
+                    statementPayments += StatementPayment(
+                        accountId = accId, statementMonth = month,
+                        amount = money(o, "amount"),
+                        paidDate = o.optString("paidDate", ""),
+                        createdAt = o.optLong("createdAt", System.currentTimeMillis())
+                    )
+                }
+            }
+        }
         // أي accountId مذكور في البيانات ومش موجود في حسابات الملف (ملفات قديمة
         // من غير قسم حسابات مثلًا) بننشئ له حساب بديل بدل ما البيانات تبقى يتيمة:
         // كريديت لو عليه أقساط، وخصم مباشر غير كده.
@@ -965,7 +1018,8 @@ fun parseImportJson(json: String): ImportData? {
             expenses = expenses, budgets = budgets, subscriptions = subscriptions,
             installments = installments, merchantRules = rules,
             linkedDigits = linkedDigits.filter { it.accountId in accountsById },
-            pending = pending
+            pending = pending,
+            statementPayments = statementPayments.filter { it.accountId in accountsById }
         )
     } catch (_: Exception) {
         null

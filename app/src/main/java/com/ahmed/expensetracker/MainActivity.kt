@@ -15,6 +15,7 @@ import com.ahmed.expensetracker.ui.ExpenseTrackerApp
 import com.ahmed.expensetracker.ui.ExpenseTrackerViewModel
 import com.ahmed.expensetracker.work.BackupWorker
 import com.ahmed.expensetracker.work.InstallmentReminderWorker
+import com.ahmed.expensetracker.work.StatementReminder
 
 class MainActivity : ComponentActivity() {
 
@@ -45,6 +46,8 @@ class MainActivity : ComponentActivity() {
         if (prefs.getBoolean("installment_reminders", false)) {
             InstallmentReminderWorker.schedule(this)
         }
+        // تنبيه دورة كشف الكريديت (يوم 28 + تكرار 10/14 لو لسه ما اتدفعش)
+        StatementReminder.schedule(this)
 
         val db = AppDatabase.get(this)
         val repo = Repository(db.dao())

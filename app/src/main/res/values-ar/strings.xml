@@ -336,4 +336,26 @@
     <string name="downloading_update">بينزّل التحديث… %1$d%%</string>
     <string name="update_download_failed">معرفناش ننزل التحديث، جرب تاني أو نزّله من صفحة التطبيق</string>
     <string name="privacy_note">بياناتك المالية على موبايلك بس، والإنترنت للتحقق من التحديثات فقط.</string>
+    <!-- دورة كشف حساب الكريديت (v2.7.0) -->
+    <string name="statement_issued_title">كشف الحساب المستحق</string>
+    <string name="statement_period">من %1$d %2$s إلى %3$d %4$s</string>
+    <string name="statement_due_date">آخر ميعاد للدفع %1$d %2$s</string>
+    <string name="statement_paid_button">دفعت الكشف ده</string>
+    <string name="statement_paid_done">اتدفع ✓ — العداد اتصفر</string>
+    <string name="statement_undo_paid">تراجع</string>
+    <string name="statement_accumulating_title">الدورة الجديدة بتتراكم</string>
+    <string name="statement_accumulating_note">من %1$d %2$s — هتتحسب في كشف %3$s</string>
+    <string name="statement_settings">إعدادات الكشف</string>
+    <string name="statement_settings_summary">إصدار يوم %1$d · تنبيه يوم %2$d · دفع يوم %3$d</string>
+    <string name="statement_day_label">يوم إصدار الكشف</string>
+    <string name="statement_due_day_label">آخر ميعاد دفع (الشهر اللي بعده)</string>
+    <string name="statement_confirm_day_label">يوم تنبيه التأكيد (يوم المرتب)</string>
+    <string name="statement_reminder_note">تنبيه يوم %1$d، وبيتكرر يوم 10 و14 لو لسه ما اتدفعش.</string>
+    <string name="statement_enable_notifications">فعّل تنبيهات الكشف</string>
+    <string name="statement_notif_title">دفعت كشف %1$s؟</string>
+    <string name="statement_notif_text">المبلغ المستحق %1$s — آخر ميعاد للدفع %2$d %3$s.</string>
+    <string name="statement_paid_yes">أيوه دفعت</string>
+    <string name="statement_not_yet">لسه</string>
+    <string name="statement_channel_name">تنبيهات كشف الكريديت</string>
+    <string name="statement_channel_desc">بيسأل يوم المرتب هل كشف الكريديت اتدفع ولا لسه</string>
 </resources>

@@ -16,6 +16,9 @@ import com.ahmed.expensetracker.data.SmartSaveOutcome
 import com.ahmed.expensetracker.data.SmsSaveResult
 import com.ahmed.expensetracker.data.UnknownDecision
 import com.ahmed.expensetracker.data.Subscription
+import com.ahmed.expensetracker.data.StatementCycle
+import com.ahmed.expensetracker.data.StatementPayment
+import com.ahmed.expensetracker.data.StatementPeriod
 import com.ahmed.expensetracker.data.SubscriptionSuggestion
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -72,6 +75,18 @@ data class InstallmentForecast(
     val nextItemName: String?,
     val nextDueDate: LocalDate?,
     val nextAmount: Long
+)
+
+/**
+ * عدّادا كشف الكريديت: كشف صدر ومستني الدفع + دورة بتتراكم لكشف الشهر الجاي.
+ * المبالغ صرف صافي (بره − جوه) في فترة كل كشف، قروش.
+ */
+data class CreditStatementUi(
+    val issued: StatementPeriod,
+    val issuedAmount: Long,
+    val issuedPaid: Boolean,
+    val accumulating: StatementPeriod,
+    val accumulatingAmount: Long
 )
 
 sealed interface MovementRow {
@@ -325,6 +340,61 @@ class ExpenseTrackerViewModel(private val repo: Repository) : ViewModel() {
         .flowOn(Dispatchers.Default)
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** سدادات كشوفات الحساب المختار. */
+    val statementPayments: StateFlow<List<StatementPayment>> = _selectedAccountId
+        .flatMapLatest { repo.statementPayments(it) }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /**
+     * عدّادا الكشف للحساب المختار لو كريديت (null لغير الكريديت).
+     * بيتحسب من حركات الحساب المحملة أصلًا + سدادات الكشوفات.
+     */
+    val creditStatement: StateFlow<CreditStatementUi?> = combine(
+        accounts, _selectedAccountId, expenses, statementPayments
+    ) { accountList, selectedId, expenseList, payments ->
+        val account = accountList.firstOrNull { it.id == selectedId }
+        if (account == null || !account.isCredit) {
+            null
+        } else {
+            val today = LocalDate.now()
+            val config = account.statementConfig
+            val issued = StatementCycle.periodFor(
+                StatementCycle.issuedMonth(today, config), config
+            )
+            val accumulating = StatementCycle.periodFor(
+                StatementCycle.accumulatingMonth(today, config), config
+            )
+            fun amountIn(period: StatementPeriod): Long {
+                var total = 0L
+                for (e in expenseList) {
+                    val d = runCatching { LocalDate.parse(e.date) }.getOrNull() ?: continue
+                    if (d.isBefore(period.start) || d.isAfter(period.end)) continue
+                    total += if (e.direction == "out") e.amount else -e.amount
+                }
+                return total.coerceAtLeast(0L)
+            }
+            CreditStatementUi(
+                issued = issued,
+                issuedAmount = amountIn(issued),
+                issuedPaid = payments.any { it.statementMonth == issued.key },
+                accumulating = accumulating,
+                accumulatingAmount = amountIn(accumulating)
+            )
+        }
+    }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    /** تأكيد دفع الكشف الصادر — بيصفر عدّاده بس، العمليات زي ما هي. */
+    fun markStatementPaid(accountId: Long, statementMonth: String, amount: Long) {
+        viewModelScope.launch { repo.markStatementPaid(accountId, statementMonth, amount) }
+    }
+
+    fun unmarkStatementPaid(accountId: Long, statementMonth: String) {
+        viewModelScope.launch { repo.unmarkStatementPaid(accountId, statementMonth) }
+    }
 
     /** توقّع الأقساط للشهر الجاي والـ 3 شهور الجايين. */
     val installmentForecast: StateFlow<InstallmentForecast?> = creditInstallments

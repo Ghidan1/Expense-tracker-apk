@@ -54,8 +54,14 @@ data class Account(
     val linkedCardLast4: String? = null, // 9014 لحساب 5037، 0495 نفسه لحساب NBE
     val openingBalance: Long = 0L, // قروش — للخصم المباشر فقط؛ الكريديت لا رصيد له
     // اسم قصير لدايرة اختيار الحساب في القائمة الجانبية بس — الاسم الكامل زي ما هو في كل حتة تانية.
-    @ColumnInfo(defaultValue = "") val shortName: String = ""
+    @ColumnInfo(defaultValue = "") val shortName: String = "",
+    // دورة كشف الحساب (للكريديت بس): يوم الإصدار / آخر ميعاد دفع / يوم تنبيه التأكيد.
+    @ColumnInfo(defaultValue = "20") val statementDay: Int = 20,
+    @ColumnInfo(defaultValue = "15") val statementDueDay: Int = 15,
+    @ColumnInfo(defaultValue = "28") val statementConfirmDay: Int = 28
 ) {
+    val statementConfig: StatementCycleConfig
+        get() = StatementCycleConfig(statementDay, statementDueDay, statementConfirmDay)
     val isCredit: Boolean get() = kind == "credit"
     val isWallet: Boolean get() = kind == "wallet"
 }
@@ -199,6 +205,26 @@ data class PendingTransaction(
     val time: String = "",
     val reference: String = "",
     val rawSms: String = "",
+    val createdAt: Long = 0L
+)
+
+/**
+ * سداد كشف حساب كريديت: صف واحد لكل كشف اتدفع. التصفير للعدّاد والعرض بس —
+ * العمليات نفسها عمرها ما بتتمسح ولا بتتعدل. [amount] لقطة المبلغ وقت التأكيد.
+ */
+@Entity(
+    tableName = "statement_payments",
+    indices = [
+        Index(value = ["accountId", "statementMonth"], unique = true),
+        Index(value = ["accountId"])
+    ]
+)
+data class StatementPayment(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val accountId: Long,
+    val statementMonth: String, // yyyy-MM لشهر الإصدار
+    val amount: Long = 0L,      // قروش — مبلغ الكشف وقت ما اتأكد الدفع
+    val paidDate: String = "",  // yyyy-MM-dd
     val createdAt: Long = 0L
 )
 

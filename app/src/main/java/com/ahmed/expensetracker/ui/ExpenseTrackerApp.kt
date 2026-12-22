@@ -179,6 +179,7 @@ fun ExpenseTrackerApp(
         runCatching { ExpenseWidgetUpdater.updateAll(context) }
     }
     val overview by vm.overview.collectAsState()
+    val creditStatement by vm.creditStatement.collectAsState()
     val filtered by vm.filteredMovements.collectAsState()
     val today = LocalDate.now()
     // عناصر دخلت قبل كده — عشان حركة الدخول متتكررش مع السكرول.
@@ -306,7 +307,13 @@ fun ExpenseTrackerApp(
                             )
                         },
                         onCheckUpdate = { checkForUpdate(manual = true) },
-                        updateMessage = updateMessage
+                        updateMessage = updateMessage,
+                        statementAccount = selected?.takeIf { it.isCredit },
+                        onStatementSettingsChange = { updated ->
+                            vm.editAccount(updated) {
+                                com.ahmed.expensetracker.work.StatementReminder.schedule(context)
+                            }
+                        }
                     )
                 }
             ) {
@@ -449,7 +456,28 @@ fun ExpenseTrackerApp(
                             ) {
                                 val accTotals = totals[acc.id] ?: AccountTotals(0L, 0L)
                                 item(key = "balance") {
-                                    BalanceStrip(acc, accTotals, onEditBalance = { showBalance = true })
+                                    val statement = creditStatement
+                                    if (acc.isCredit && statement != null) {
+                                        CreditStatementCard(
+                                            acc = acc,
+                                            statement = statement,
+                                            onMarkPaid = {
+                                                vm.markStatementPaid(
+                                                    acc.id, statement.issued.key,
+                                                    statement.issuedAmount
+                                                )
+                                                com.ahmed.expensetracker.work
+                                                    .StatementReminder.schedule(context)
+                                            },
+                                            onUndoPaid = {
+                                                vm.unmarkStatementPaid(acc.id, statement.issued.key)
+                                                com.ahmed.expensetracker.work
+                                                    .StatementReminder.schedule(context)
+                                            }
+                                        )
+                                    } else {
+                                        BalanceStrip(acc, accTotals, onEditBalance = { showBalance = true })
+                                    }
                                 }
                                 item(key = "overview") { OverviewSection(overview) }
                                 forecast?.let { f ->
