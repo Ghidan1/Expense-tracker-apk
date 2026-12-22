@@ -52,6 +52,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -335,7 +336,7 @@ fun ExpenseTrackerApp(
                             }
                             IconButton(onClick = { showSettings = true }) {
                                 Icon(
-                                    androidx.compose.material.icons.Icons.Default.Settings,
+                                    Icons.Default.Settings,
                                     contentDescription = stringResource(R.string.settings)
                                 )
                             }
