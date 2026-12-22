@@ -207,6 +207,7 @@ fun ExpenseTrackerApp(
     }
     var showBalance by remember { mutableStateOf(false) }
     var showExportImport by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
     var themeId by remember { mutableStateOf(prefs.getString("wallet_theme", WalletThemes[0].id) ?: WalletThemes[0].id) }
     val walletTheme = walletTheme(themeId)
     var autoUpdate by remember { mutableStateOf(Update.isAutoUpdateEnabled(context)) }
@@ -279,42 +280,9 @@ fun ExpenseTrackerApp(
                             scope.launch { drawerState.close() }
                             deletingAccount = account
                         },
-                        language = language,
-                        onLanguageChange = { newLanguage ->
+                        onOpenSettings = {
                             scope.launch { drawerState.close() }
-                            changeLanguage(newLanguage)
-                        },
-                        dark = dark,
-                        onToggleDark = {
-                            val nd = !dark
-                            vm.setDarkTheme(nd)
-                            prefs.edit().putBoolean("dark_theme", nd).apply()
-                        },
-                        themeId = themeId,
-                        onThemeChange = { newTheme ->
-                            themeId = newTheme
-                            prefs.edit().putString("wallet_theme", newTheme).apply()
-                        },
-                        autoUpdate = autoUpdate,
-                        onAutoUpdateChange = { enabled ->
-                            autoUpdate = enabled
-                            Update.setAutoUpdateEnabled(context, enabled)
-                        },
-                        onOpenWebpage = {
-                            context.startActivity(
-                                android.content.Intent(
-                                    android.content.Intent.ACTION_VIEW,
-                                    Uri.parse(Update.WEBPAGE_URL)
-                                )
-                            )
-                        },
-                        onCheckUpdate = { checkForUpdate(manual = true) },
-                        updateMessage = updateMessage,
-                        statementAccount = selected?.takeIf { it.isCredit },
-                        onStatementSettingsChange = { updated ->
-                            vm.editAccount(updated) {
-                                com.ahmed.expensetracker.work.StatementReminder.schedule(context)
-                            }
+                            showSettings = true
                         }
                     )
                 }
@@ -363,6 +331,12 @@ fun ExpenseTrackerApp(
                                     else accTotals.remaining(acc.openingBalance),
                                     fontSize = 21.sp,
                                     color = accountAccent(acc)
+                                )
+                            }
+                            IconButton(onClick = { showSettings = true }) {
+                                Icon(
+                                    androidx.compose.material.icons.Icons.Default.Settings,
+                                    contentDescription = stringResource(R.string.settings)
                                 )
                             }
                         }
@@ -629,6 +603,52 @@ fun ExpenseTrackerApp(
             }
             if (showBalance && selected != null && !selected.isCredit) {
                 BalanceDialog(account = selected, vm = vm) { showBalance = false }
+            }
+            if (showSettings) {
+                SettingsSheet(
+                    onDismiss = { showSettings = false },
+                    language = language,
+                    onLanguageChange = { newLanguage ->
+                        showSettings = false
+                        changeLanguage(newLanguage)
+                    },
+                    dark = dark,
+                    onToggleDark = {
+                        val nd = !dark
+                        vm.setDarkTheme(nd)
+                        prefs.edit().putBoolean("dark_theme", nd).apply()
+                    },
+                    themeId = themeId,
+                    onThemeChange = { newTheme ->
+                        themeId = newTheme
+                        prefs.edit().putString("wallet_theme", newTheme).apply()
+                    },
+                    autoUpdate = autoUpdate,
+                    onAutoUpdateChange = { enabled ->
+                        autoUpdate = enabled
+                        Update.setAutoUpdateEnabled(context, enabled)
+                    },
+                    onOpenWebpage = {
+                        context.startActivity(
+                            android.content.Intent(
+                                android.content.Intent.ACTION_VIEW,
+                                Uri.parse(Update.WEBPAGE_URL)
+                            )
+                        )
+                    },
+                    onCheckUpdate = { checkForUpdate(manual = true) },
+                    updateMessage = updateMessage,
+                    statementAccount = selected?.takeIf { it.isCredit },
+                    onStatementSettingsChange = { updated ->
+                        vm.editAccount(updated) {
+                            com.ahmed.expensetracker.work.StatementReminder.schedule(context)
+                        }
+                    },
+                    onExportImport = {
+                        showSettings = false
+                        showExportImport = true
+                    }
+                )
             }
             if (showExportImport) ExportImportDialog(vm) { showExportImport = false }
             updateRelease?.let { release ->

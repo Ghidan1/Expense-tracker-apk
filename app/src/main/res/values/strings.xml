@@ -341,4 +341,15 @@
     <string name="filters_summary_all">All movements — tap to search or filter</string>
     <string name="expand_filters">Expand search and filters</string>
     <string name="collapse_filters">Collapse search and filters</string>
+    <!-- Settings sheet (v2.8.0) -->
+    <string name="appearance_summary">%1$s · %2$s · %3$s</string>
+    <string name="dark_on">Dark on</string>
+    <string name="dark_off">Dark off</string>
+    <string name="updates_section">Updates</string>
+    <string name="updates_summary_on">Auto-update on</string>
+    <string name="updates_summary_off">Auto-update off</string>
+    <string name="backup_section">Backup</string>
+    <string name="backup_summary">Export and import your data</string>
+    <string name="statement_credit_only">Statement settings apply to the credit card account. Select the credit account to edit its statement days.</string>
+    <string name="statement_credit_only_summary">Credit card account only</string>
 </resources>

@@ -362,4 +362,15 @@
     <string name="filters_summary_all">كل الحركات — دوس للبحث أو التصفية</string>
     <string name="expand_filters">افتح البحث والتصفية</string>
     <string name="collapse_filters">اقفل البحث والتصفية</string>
+    <!-- ورقة الإعدادات (v2.8.0) -->
+    <string name="appearance_summary">%1$s · %2$s · %3$s</string>
+    <string name="dark_on">الداكن شغال</string>
+    <string name="dark_off">الداكن مقفول</string>
+    <string name="updates_section">التحديثات</string>
+    <string name="updates_summary_on">التحديث التلقائي شغال</string>
+    <string name="updates_summary_off">التحديث التلقائي مقفول</string>
+    <string name="backup_section">النسخ الاحتياطي</string>
+    <string name="backup_summary">تصدير واستيراد بياناتك</string>
+    <string name="statement_credit_only">إعدادات الكشف خاصة بحساب الكريديت. اختر حساب الكريديت عشان تعدّل أيام الكشف بتاعته.</string>
+    <string name="statement_credit_only_summary">لحساب الكريديت بس</string>
 </resources>
