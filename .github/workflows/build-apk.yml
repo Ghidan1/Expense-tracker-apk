@@ -76,19 +76,21 @@ jobs:
             WalletWise ${{ github.ref_name }} — تطبيق متابعة مصاريف وحسابات وأقساط، عربي وإنجليزي:
             WalletWise ${{ github.ref_name }} — expenses, accounts and installments tracker, Arabic & English:
 
-            الجديد في v2.7.0 — دورة كشف حساب الكريديت:
+            الجديد في v2.7.1 — دورة كشف حساب الكريديت + بحث وتصفية بيقفلوا:
             - عدّادان للكريديت: كشف الحساب الصادر المستحق (فترته ومبلغه وآخر ميعاد للدفع) والدورة الجديدة اللي بتتراكم من بعد يوم الإصدار
             - الكشف بيصدر يوم 20 وبيغطي من 21 الشهر اللي قبله، وآخر ميعاد للدفع يوم 15 من الشهر اللي بعده — وكل الأيام قابلة للتعديل من إعدادات الكشف في درج الحسابات
             - تنبيه يوم 28 (يوم المرتب) بيسأل "دفعت الكشف؟" بزرين أيوه دفعت / لسه، وبيتكرر يوم 10 و14 لو لسه ما اتدفعش
             - تأكيد الدفع بيصفر عدّاد الكشف بس، والعمليات كلها محفوظة، وعدّاد الدورة الجديدة بيكمل من غير ما يضيع منه حاجة
+            - شاشة الحركات: البحث والتصنيفات بقوا أكورديون مقفول افتراضيًا بملخص للفلاتر النشطة، وبيقفل تلقائيًا أول ما تسحب الحركات لتحت عشان القائمة تاخد الشاشة كلها
             - كل ده بنفس سمات دوايا الثمانية وإعدادات الدرج والتحديث التلقائي من v2.6.0
             - الخصوصية: بياناتك المالية والبنكية على موبايلك بس؛ الإنترنت للتحقق من التحديثات وتنزيلها فقط
 
-            What's new in v2.7.0 — credit statement cycle:
+            What's new in v2.7.1 — credit statement cycle + collapsible search & filters:
             - Two credit counters: the issued statement due (period, amount, pay-by date) and the new cycle accumulating after issue day
             - Statements issue on day 20 covering from the 21st of the previous month, due day 15 of the next month — all days editable in Statement settings in the accounts drawer
             - A day-28 (salary day) reminder asks "Did you pay the statement?" with Yes paid / Not yet actions, repeated on the 10th and 14th if unpaid
             - Marking paid only resets that statement counter; every transaction is kept and the new cycle keeps counting
+            - Movements tab: search and categories are now a collapsed-by-default accordion with an active-filter summary, auto-collapsing when you scroll the movements down so the list gets the full screen
             - Same 8 Dawaya-style themes, drawer settings and in-app auto-update from v2.6.0
             - Privacy: financial and bank data stays on your phone; internet is only for checking and downloading updates
 

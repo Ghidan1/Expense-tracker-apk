@@ -134,7 +134,9 @@ fun MovementsHeader(
     totalOut: Long,
     totalIn: Long,
     onSms: () -> Unit,
-    onExportImport: () -> Unit
+    onExportImport: () -> Unit,
+    filtersExpanded: Boolean,
+    onToggleFilters: () -> Unit
 ) {
     val query by vm.searchQuery.collectAsState()
     val dirFilter by vm.dirFilter.collectAsState()
@@ -144,8 +146,66 @@ fun MovementsHeader(
     val toDate by vm.toDate.collectAsState()
     val cats = remember(usedCats) { listOf("") + usedCats } // "" = all categories
 
+    // ملخص الفلاتر النشطة — بيظهر في الهيدر المقفول عشان يبقى واضح إن فيه تصفية شغالة
+    val summaryParts = mutableListOf<String>()
+    if (query.isNotBlank()) summaryParts += "\u00AB$query\u00BB"
+    if (dirFilter == "out") summaryParts += stringResource(R.string.filter_expenses)
+    if (dirFilter == "in") summaryParts += stringResource(R.string.filter_income)
+    when (period) {
+        "today" -> summaryParts += stringResource(R.string.today)
+        "week" -> summaryParts += stringResource(R.string.this_week)
+        "month" -> summaryParts += stringResource(R.string.period_month)
+        "custom" -> summaryParts += stringResource(R.string.period_custom)
+    }
+    if (catFilter.isNotEmpty()) summaryParts += displayCategory(catFilter)
+    val filtersActive = summaryParts.isNotEmpty()
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (filtersExpanded) 180f else 0f,
+        animationSpec = tween(250), label = "filtersChevron"
+    )
+
     AppCard {
-        OutlinedTextField(
+        Row(
+            Modifier.fillMaxWidth().clickable { onToggleFilters() }
+                .padding(vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                Icons.Default.Search, contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    stringResource(R.string.search_and_filters),
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    if (filtersActive) summaryParts.joinToString(" · ")
+                    else stringResource(R.string.filters_summary_all),
+                    color = if (filtersActive) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
+                    fontWeight = if (filtersActive) FontWeight.Bold else FontWeight.Normal,
+                    fontSize = 13.sp
+                )
+            }
+            Icon(
+                Icons.Default.KeyboardArrowDown,
+                contentDescription = stringResource(
+                    if (filtersExpanded) R.string.collapse_filters else R.string.expand_filters
+                ),
+                modifier = Modifier.graphicsLayer { rotationZ = chevronRotation },
+                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+            )
+        }
+        AnimatedVisibility(
+            visible = filtersExpanded,
+            enter = expandVertically(tween(250)) + fadeIn(tween(250)),
+            exit = shrinkVertically(tween(250)) + fadeOut(tween(200))
+        ) {
+          Column {
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
             value = query, onValueChange = { vm.setSearchQuery(it) },
             label = { Text(stringResource(R.string.search_movements)) },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
@@ -170,7 +230,9 @@ fun MovementsHeader(
                 Box(Modifier.weight(1f)) { DateField(stringResource(R.string.to_date), toDate) { vm.setToDate(it) } }
             }
         }
-        FlowRow { cats.forEach { Chip(if (it.isEmpty()) stringResource(R.string.all_categories) else displayCategory(it), catFilter == it) { vm.setCatFilter(it) } } }
+            FlowRow { cats.forEach { Chip(if (it.isEmpty()) stringResource(R.string.all_categories) else displayCategory(it), catFilter == it) { vm.setCatFilter(it) } } }
+          }
+        }
     }
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
         Button(onClick = onSms, colors = ButtonDefaults.buttonColors(containerColor = Green)) { Text(stringResource(R.string.add_from_message)) }

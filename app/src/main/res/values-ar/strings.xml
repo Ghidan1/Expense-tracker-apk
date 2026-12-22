@@ -358,4 +358,8 @@
     <string name="statement_not_yet">لسه</string>
     <string name="statement_channel_name">تنبيهات كشف الكريديت</string>
     <string name="statement_channel_desc">بيسأل يوم المرتب هل كشف الكريديت اتدفع ولا لسه</string>
+    <string name="search_and_filters">بحث وتصفية</string>
+    <string name="filters_summary_all">كل الحركات — دوس للبحث أو التصفية</string>
+    <string name="expand_filters">افتح البحث والتصفية</string>
+    <string name="collapse_filters">اقفل البحث والتصفية</string>
 </resources>

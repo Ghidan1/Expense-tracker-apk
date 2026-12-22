@@ -337,4 +337,8 @@
     <string name="statement_not_yet">Not yet</string>
     <string name="statement_channel_name">Credit statement reminders</string>
     <string name="statement_channel_desc">Asks on salary day whether the credit statement was paid</string>
+    <string name="search_and_filters">Search &amp; filters</string>
+    <string name="filters_summary_all">All movements — tap to search or filter</string>
+    <string name="expand_filters">Expand search and filters</string>
+    <string name="collapse_filters">Collapse search and filters</string>
 </resources>

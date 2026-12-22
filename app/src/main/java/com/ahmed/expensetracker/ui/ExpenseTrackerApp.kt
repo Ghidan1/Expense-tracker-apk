@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -84,6 +85,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -490,16 +492,39 @@ fun ExpenseTrackerApp(
                                 item(key = "compare") { CompareSection(vm) }
                             }
                             HomeTab.MOVEMENTS -> Column(Modifier.fillMaxSize()) {
-                                // البحث والفلاتر ثابتين فوق القائمة (sticky)
+                                // البحث والفلاتر أكورديون مقفول افتراضيًا عشان الحركات
+                                // تاخد الشاشة؛ بيقفل تلقائيًا أول ما تسحب لتحت،
+                                // وبيفتح يدويًا بس من الهيدر (مفيش فتح تلقائي عند الطلوع)
+                                var filtersExpanded by remember { mutableStateOf(false) }
+                                val movementsListState = rememberLazyListState()
+                                LaunchedEffect(movementsListState) {
+                                    var prevIndex = 0
+                                    var prevOffset = 0
+                                    snapshotFlow {
+                                        movementsListState.firstVisibleItemIndex to
+                                            movementsListState.firstVisibleItemScrollOffset
+                                    }.collect { (index, offset) ->
+                                        val scrolledDown = index > prevIndex ||
+                                            (index == prevIndex && offset > prevOffset + 24)
+                                        if (scrolledDown && movementsListState.isScrollInProgress) {
+                                            filtersExpanded = false
+                                        }
+                                        prevIndex = index
+                                        prevOffset = offset
+                                    }
+                                }
                                 Column(Modifier.padding(horizontal = 16.dp)) {
                                     MovementsHeader(
                                         vm = vm, usedCats = usedCats,
                                         totalOut = filtered.totalOut, totalIn = filtered.totalIn,
                                         onSms = { smsInitialText = ""; showSms = true },
-                                        onExportImport = { showExportImport = true }
+                                        onExportImport = { showExportImport = true },
+                                        filtersExpanded = filtersExpanded,
+                                        onToggleFilters = { filtersExpanded = !filtersExpanded }
                                     )
                                 }
                                 LazyColumn(
+                                    state = movementsListState,
                                     modifier = Modifier.weight(1f).fillMaxWidth()
                                         .padding(horizontal = 16.dp),
                                     contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)
