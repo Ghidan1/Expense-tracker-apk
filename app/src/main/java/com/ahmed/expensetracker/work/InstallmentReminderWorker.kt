@@ -20,7 +20,7 @@ import com.ahmed.expensetracker.LocaleHelper
 import com.ahmed.expensetracker.MainActivity
 import com.ahmed.expensetracker.R
 import com.ahmed.expensetracker.data.AppDatabase
-import com.ahmed.expensetracker.ui.egp
+import com.ahmed.expensetracker.egp
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.TimeUnit
@@ -38,7 +38,14 @@ class InstallmentReminderWorker(
         return try {
             // Follow the in-app language choice for notification text.
             val context = LocaleHelper.wrap(applicationContext)
-            val targetDate = LocalDate.now().plusDays(2)
+            val today = LocalDate.now()
+            val prefs = applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            // Keep only non-expired notified keys so the set stays small.
+            val notified = pruneNotifiedKeys(
+                prefs.getStringSet(KEY_NOTIFIED, emptySet()).orEmpty(),
+                today
+            ).toMutableSet()
+
             val dueSoon = AppDatabase.get(context).dao().allInstallments()
                 .filter { !it.isDone }
                 .mapNotNull { installment ->
@@ -47,7 +54,10 @@ class InstallmentReminderWorker(
                             .plusMonths(installment.monthsPaid.toLong())
                     }.getOrNull()
                 }
-                .filter { it.second == targetDate }
+                .filter { (installment, dueDate) ->
+                    isInstallmentDueInWindow(dueDate, today) &&
+                        reminderKey(installment.id, dueDate) !in notified
+                }
 
             if (dueSoon.isNotEmpty() && hasNotificationPermission(context)) {
                 ensureChannel(context)
@@ -70,8 +80,10 @@ class InstallmentReminderWorker(
                     // Unique id per installment so reminders don't overwrite each other.
                     NotificationManagerCompat.from(context)
                         .notify(NOTIFICATION_ID_BASE + installment.id.toInt(), notification)
+                    notified += reminderKey(installment.id, dueDate)
                 }
             }
+            prefs.edit().putStringSet(KEY_NOTIFIED, notified).apply()
             Result.success()
         } catch (e: Exception) {
             Result.retry()
@@ -118,6 +130,30 @@ class InstallmentReminderWorker(
         private const val CHANNEL_ID = "installment_reminders"
         private const val UNIQUE_WORK_NAME = "installment_reminders_daily"
         private const val NOTIFICATION_ID_BASE = 10_000
+        private const val PREFS_NAME = "expense_tracker_prefs"
+        private const val KEY_NOTIFIED = "notified_installments"
+        private const val LOOKAHEAD_DAYS = 2L
+
+        /**
+         * True when [dueDate] falls within [today] .. [today + lookaheadDays] inclusive,
+         * so a delayed WorkManager run never misses an upcoming installment.
+         */
+        fun isInstallmentDueInWindow(
+            dueDate: LocalDate,
+            today: LocalDate,
+            lookaheadDays: Long = LOOKAHEAD_DAYS
+        ): Boolean = !dueDate.isBefore(today) && !dueDate.isAfter(today.plusDays(lookaheadDays))
+
+        fun reminderKey(installmentId: Long, dueDate: LocalDate): String =
+            "$installmentId:$dueDate"
+
+        /** Drops keys whose due date has already passed (before [today]). */
+        fun pruneNotifiedKeys(keys: Set<String>, today: LocalDate): Set<String> =
+            keys.filterTo(mutableSetOf()) { key ->
+                val datePart = key.substringAfter(':', "")
+                val parsed = runCatching { LocalDate.parse(datePart) }.getOrNull()
+                parsed != null && !parsed.isBefore(today)
+            }
 
         fun schedule(context: Context) {
             val request = PeriodicWorkRequestBuilder<InstallmentReminderWorker>(

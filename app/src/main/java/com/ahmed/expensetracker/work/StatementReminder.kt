@@ -19,7 +19,7 @@ import com.ahmed.expensetracker.R
 import com.ahmed.expensetracker.data.AppDatabase
 import com.ahmed.expensetracker.data.StatementCycle
 import com.ahmed.expensetracker.data.StatementPayment
-import com.ahmed.expensetracker.ui.egp
+import com.ahmed.expensetracker.egp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -57,40 +57,44 @@ object StatementReminder {
     fun schedule(context: Context, after: LocalDate? = null) {
         val appContext = context.applicationContext
         CoroutineScope(Dispatchers.IO).launch {
-            runCatching {
-                val dao = AppDatabase.get(appContext).dao()
-                val today = LocalDate.now()
-                val from = if (after != null && !after.isBefore(today)) after.plusDays(1) else today
-                var best: Triple<LocalDate, Long, String>? = null
-                for (account in dao.accountsList().filter { it.isCredit }) {
-                    val paid = dao.statementPaymentsForAccount(account.id)
-                        .map { it.statementMonth }.toSet()
-                    val next = StatementCycle.nextReminder(from, account.statementConfig, paid)
-                        ?: continue
-                    val candidate = Triple(next.first, account.id, next.second.key)
-                    if (best == null || candidate.first.isBefore(best!!.first)) best = candidate
-                }
-                val alarmManager =
-                    appContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
-                        ?: return@runCatching
-                val pending = alarmPendingIntent(appContext, best?.second ?: -1L, best?.third ?: "")
-                if (best == null) {
-                    alarmManager.cancel(pending)
-                    return@runCatching
-                }
-                val triggerAt = best.first.atTime(REMINDER_TIME)
-                    .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-                // لو ميعاد النهاردة عدى، يطلع على طول بدل ما يستنى بكرة
-                val whenMs = maxOf(triggerAt, System.currentTimeMillis() + 5_000L)
-                val canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
-                    alarmManager.canScheduleExactAlarms()
-                if (canExact) {
-                    alarmManager.setExactAndAllowWhileIdle(
-                        AlarmManager.RTC_WAKEUP, whenMs, pending
-                    )
-                } else {
-                    alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, whenMs, pending)
-                }
+            scheduleNow(appContext, after)
+        }
+    }
+
+    internal suspend fun scheduleNow(appContext: Context, after: LocalDate? = null) {
+        runCatching {
+            val dao = AppDatabase.get(appContext).dao()
+            val today = LocalDate.now()
+            val from = if (after != null && !after.isBefore(today)) after.plusDays(1) else today
+            var best: Triple<LocalDate, Long, String>? = null
+            for (account in dao.accountsList().filter { it.isCredit }) {
+                val paid = dao.statementPaymentsForAccount(account.id)
+                    .map { it.statementMonth }.toSet()
+                val next = StatementCycle.nextReminder(from, account.statementConfig, paid)
+                    ?: continue
+                val candidate = Triple(next.first, account.id, next.second.key)
+                if (best == null || candidate.first.isBefore(best!!.first)) best = candidate
+            }
+            val alarmManager =
+                appContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+                    ?: return@runCatching
+            val pending = alarmPendingIntent(appContext, best?.second ?: -1L, best?.third ?: "")
+            if (best == null) {
+                alarmManager.cancel(pending)
+                return@runCatching
+            }
+            val triggerAt = best.first.atTime(REMINDER_TIME)
+                .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            // لو ميعاد النهاردة عدى، يطلع على طول بدل ما يستنى بكرة
+            val whenMs = maxOf(triggerAt, System.currentTimeMillis() + 5_000L)
+            val canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+                alarmManager.canScheduleExactAlarms()
+            if (canExact) {
+                alarmManager.setExactAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP, whenMs, pending
+                )
+            } else {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, whenMs, pending)
             }
         }
     }
@@ -127,107 +131,127 @@ object StatementReminder {
     fun showNotification(context: Context, accountId: Long, statementMonth: String) {
         val appContext = context.applicationContext
         CoroutineScope(Dispatchers.IO).launch {
-            runCatching {
-                val dao = AppDatabase.get(appContext).dao()
-                val account = dao.accountById(accountId)
-                if (account == null || !account.isCredit) {
-                    schedule(appContext); return@runCatching
-                }
-                val paid = dao.statementPaymentsForAccount(accountId)
-                    .any { it.statementMonth == statementMonth }
-                if (paid) {
-                    schedule(appContext); return@runCatching
-                }
-                val ym = runCatching { YearMonth.parse(statementMonth) }.getOrNull()
-                if (ym == null) {
-                    schedule(appContext); return@runCatching
-                }
-                val period = StatementCycle.periodFor(ym, account.statementConfig)
-                val totals = dao.rangeTotalsList(
-                    accountId, period.start.toString(), period.end.toString()
-                )
-                val amount = (totals.outTotal - totals.inTotal).coerceAtLeast(0L)
+            showNotificationNow(appContext, accountId, statementMonth)
+        }
+    }
 
-                val localized = LocaleHelper.wrap(appContext)
-                if (!hasNotificationPermission(localized)) {
-                    schedule(appContext, after = LocalDate.now()); return@runCatching
-                }
-                ensureChannel(localized)
-                val arabic = com.ahmed.expensetracker.AppLanguage.isArabic
-                val monthName = ym.month.getDisplayName(
+    internal suspend fun showNotificationNow(
+        appContext: Context, accountId: Long, statementMonth: String
+    ) {
+        runCatching {
+            val dao = AppDatabase.get(appContext).dao()
+            val account = dao.accountById(accountId)
+            if (account == null || !account.isCredit) {
+                scheduleNow(appContext); return@runCatching
+            }
+            val paid = dao.statementPaymentsForAccount(accountId)
+                .any { it.statementMonth == statementMonth }
+            if (paid) {
+                scheduleNow(appContext); return@runCatching
+            }
+            val ym = runCatching { YearMonth.parse(statementMonth) }.getOrNull()
+            if (ym == null) {
+                scheduleNow(appContext); return@runCatching
+            }
+            val period = StatementCycle.periodFor(ym, account.statementConfig)
+            val totals = dao.rangeTotalsList(
+                accountId, period.start.toString(), period.end.toString()
+            )
+            val amount = (totals.outTotal - totals.inTotal).coerceAtLeast(0L)
+
+            val localized = LocaleHelper.wrap(appContext)
+            if (!hasNotificationPermission(localized)) {
+                scheduleNow(appContext, after = LocalDate.now()); return@runCatching
+            }
+            ensureChannel(localized)
+            val arabic = LocaleHelper.resolveLanguage(appContext) ==
+                com.ahmed.expensetracker.AppLanguage.ARABIC
+            val monthName = ym.month.getDisplayName(
+                TextStyle.FULL, if (arabic) Locale("ar") else Locale.ENGLISH
+            )
+            val title = localized.getString(R.string.statement_notif_title, monthName)
+            val text = localized.getString(
+                R.string.statement_notif_text, egp(amount),
+                period.dueDate.dayOfMonth,
+                period.dueDate.month.getDisplayName(
                     TextStyle.FULL, if (arabic) Locale("ar") else Locale.ENGLISH
                 )
-                val title = localized.getString(R.string.statement_notif_title, monthName)
-                val text = localized.getString(
-                    R.string.statement_notif_text, egp(amount),
-                    period.dueDate.dayOfMonth,
-                    period.dueDate.month.getDisplayName(
-                        TextStyle.FULL, if (arabic) Locale("ar") else Locale.ENGLISH
-                    )
+            )
+            val openIntent = PendingIntent.getActivity(
+                localized, NOTIFICATION_ID,
+                Intent(localized, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val notification = NotificationCompat.Builder(localized, CHANNEL_ID)
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                .setContentIntent(openIntent)
+                .setAutoCancel(true)
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .addAction(
+                    0, localized.getString(R.string.statement_paid_yes),
+                    actionPendingIntent(localized, ACTION_PAID, accountId, statementMonth)
                 )
-                val openIntent = PendingIntent.getActivity(
-                    localized, NOTIFICATION_ID,
-                    Intent(localized, MainActivity::class.java).apply {
-                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                    },
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                .addAction(
+                    0, localized.getString(R.string.statement_not_yet),
+                    actionPendingIntent(localized, ACTION_LATER, accountId, statementMonth)
                 )
-                val notification = NotificationCompat.Builder(localized, CHANNEL_ID)
-                    .setSmallIcon(R.mipmap.ic_launcher)
-                    .setContentTitle(title)
-                    .setContentText(text)
-                    .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-                    .setContentIntent(openIntent)
-                    .setAutoCancel(true)
-                    .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-                    .addAction(
-                        0, localized.getString(R.string.statement_paid_yes),
-                        actionPendingIntent(localized, ACTION_PAID, accountId, statementMonth)
-                    )
-                    .addAction(
-                        0, localized.getString(R.string.statement_not_yet),
-                        actionPendingIntent(localized, ACTION_LATER, accountId, statementMonth)
-                    )
-                    .build()
-                NotificationManagerCompat.from(localized).notify(NOTIFICATION_ID, notification)
-                // جدولة اللي بعده من دلوقتي (تكرار 10/14 أو كشف الشهر الجاي)
-                schedule(appContext, after = LocalDate.now())
-            }
+                .build()
+            NotificationManagerCompat.from(localized).notify(NOTIFICATION_ID, notification)
+            // جدولة اللي بعده من دلوقتي (تكرار 10/14 أو كشف الشهر الجاي)
+            scheduleNow(appContext, after = LocalDate.now())
         }
     }
 
     /** دوسة "أيوه دفعت" من التنبيه: تعليم الكشف مدفوع من غير فتح التطبيق. */
     fun markPaidFromNotification(context: Context, accountId: Long, statementMonth: String) {
         val appContext = context.applicationContext
-        NotificationManagerCompat.from(appContext).cancel(NOTIFICATION_ID)
         CoroutineScope(Dispatchers.IO).launch {
-            runCatching {
-                val dao = AppDatabase.get(appContext).dao()
-                val account = dao.accountById(accountId)
-                val ym = runCatching { YearMonth.parse(statementMonth) }.getOrNull()
-                var amount = 0L
-                if (account != null && ym != null) {
-                    val period = StatementCycle.periodFor(ym, account.statementConfig)
-                    val totals = dao.rangeTotalsList(
-                        accountId, period.start.toString(), period.end.toString()
-                    )
-                    amount = (totals.outTotal - totals.inTotal).coerceAtLeast(0L)
-                }
-                dao.insertStatementPayment(
-                    StatementPayment(
-                        accountId = accountId, statementMonth = statementMonth,
-                        amount = amount, paidDate = LocalDate.now().toString(),
-                        createdAt = System.currentTimeMillis()
-                    )
-                )
-            }
-            schedule(appContext)
+            markPaidFromNotificationNow(appContext, accountId, statementMonth)
         }
     }
 
+    internal suspend fun markPaidFromNotificationNow(
+        appContext: Context, accountId: Long, statementMonth: String
+    ) {
+        NotificationManagerCompat.from(appContext).cancel(NOTIFICATION_ID)
+        runCatching {
+            val dao = AppDatabase.get(appContext).dao()
+            val account = dao.accountById(accountId)
+            val ym = runCatching { YearMonth.parse(statementMonth) }.getOrNull()
+            var amount = 0L
+            if (account != null && ym != null) {
+                val period = StatementCycle.periodFor(ym, account.statementConfig)
+                val totals = dao.rangeTotalsList(
+                    accountId, period.start.toString(), period.end.toString()
+                )
+                amount = (totals.outTotal - totals.inTotal).coerceAtLeast(0L)
+            }
+            dao.insertStatementPayment(
+                StatementPayment(
+                    accountId = accountId, statementMonth = statementMonth,
+                    amount = amount, paidDate = LocalDate.now().toString(),
+                    createdAt = System.currentTimeMillis()
+                )
+            )
+        }
+        scheduleNow(appContext)
+    }
+
     fun dismissAndReschedule(context: Context) {
-        NotificationManagerCompat.from(context.applicationContext).cancel(NOTIFICATION_ID)
-        schedule(context, after = LocalDate.now())
+        val appContext = context.applicationContext
+        CoroutineScope(Dispatchers.IO).launch {
+            dismissAndRescheduleNow(appContext)
+        }
+    }
+
+    internal suspend fun dismissAndRescheduleNow(appContext: Context) {
+        NotificationManagerCompat.from(appContext).cancel(NOTIFICATION_ID)
+        scheduleNow(appContext, after = LocalDate.now())
     }
 
     private fun hasNotificationPermission(context: Context): Boolean {
@@ -253,19 +277,31 @@ object StatementReminder {
 /** مستقبل منبهات/دوسات تنبيه الكشف + إعادة الجدولة بعد إعادة التشغيل. */
 class StatementReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        when (intent.action) {
-            Intent.ACTION_BOOT_COMPLETED -> StatementReminder.schedule(context)
-            StatementReminder.ACTION_FIRE -> StatementReminder.showNotification(
-                context,
-                intent.getLongExtra(StatementReminder.EXTRA_ACCOUNT_ID, -1L),
-                intent.getStringExtra(StatementReminder.EXTRA_STATEMENT_MONTH) ?: ""
-            )
-            StatementReminder.ACTION_PAID -> StatementReminder.markPaidFromNotification(
-                context,
-                intent.getLongExtra(StatementReminder.EXTRA_ACCOUNT_ID, -1L),
-                intent.getStringExtra(StatementReminder.EXTRA_STATEMENT_MONTH) ?: ""
-            )
-            StatementReminder.ACTION_LATER -> StatementReminder.dismissAndReschedule(context)
+        val action = intent.action ?: return
+        if (action != Intent.ACTION_BOOT_COMPLETED &&
+            action != StatementReminder.ACTION_FIRE &&
+            action != StatementReminder.ACTION_PAID &&
+            action != StatementReminder.ACTION_LATER
+        ) return
+        val pendingResult = goAsync()
+        val appContext = context.applicationContext
+        val accountId = intent.getLongExtra(StatementReminder.EXTRA_ACCOUNT_ID, -1L)
+        val statementMonth = intent.getStringExtra(StatementReminder.EXTRA_STATEMENT_MONTH) ?: ""
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                when (action) {
+                    Intent.ACTION_BOOT_COMPLETED -> StatementReminder.scheduleNow(appContext)
+                    StatementReminder.ACTION_FIRE -> StatementReminder.showNotificationNow(
+                        appContext, accountId, statementMonth
+                    )
+                    StatementReminder.ACTION_PAID -> StatementReminder.markPaidFromNotificationNow(
+                        appContext, accountId, statementMonth
+                    )
+                    StatementReminder.ACTION_LATER -> StatementReminder.dismissAndRescheduleNow(appContext)
+                }
+            } finally {
+                pendingResult.finish()
+            }
         }
     }
 }

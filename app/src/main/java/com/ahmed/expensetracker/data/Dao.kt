@@ -146,34 +146,39 @@ interface ExpenseDao {
     @Query(
         "SELECT COALESCE(SUM(CASE WHEN direction = 'out' THEN amount ELSE 0 END), 0) AS outTotal, " +
             "COALESCE(SUM(CASE WHEN direction = 'in' THEN amount ELSE 0 END), 0) AS inTotal, " +
-            "COUNT(*) AS count FROM expenses WHERE accountId = :accountId AND date LIKE :monthPrefix || '%'"
+            "COUNT(*) AS count FROM expenses WHERE accountId = :accountId AND date LIKE :monthPrefix || '%' " +
+            "AND category != 'تحويل داخلي'"
     )
     fun monthTotalsFlow(accountId: Long, monthPrefix: String): Flow<MonthTotalsRow>
 
     @Query(
         "SELECT COALESCE(SUM(CASE WHEN direction = 'out' THEN amount ELSE 0 END), 0) AS outTotal, " +
             "COALESCE(SUM(CASE WHEN direction = 'in' THEN amount ELSE 0 END), 0) AS inTotal, " +
-            "COUNT(*) AS count FROM expenses WHERE accountId = :accountId AND date LIKE :monthPrefix || '%'"
+            "COUNT(*) AS count FROM expenses WHERE accountId = :accountId AND date LIKE :monthPrefix || '%' " +
+            "AND category != 'تحويل داخلي'"
     )
     suspend fun monthTotals(accountId: Long, monthPrefix: String): MonthTotalsRow
 
     @Query(
         "SELECT COALESCE(SUM(CASE WHEN direction = 'out' THEN amount ELSE 0 END), 0) AS outTotal, " +
             "COALESCE(SUM(CASE WHEN direction = 'in' THEN amount ELSE 0 END), 0) AS inTotal " +
-            "FROM expenses WHERE accountId = :accountId AND date BETWEEN :fromDate AND :toDate"
+            "FROM expenses WHERE accountId = :accountId AND date BETWEEN :fromDate AND :toDate " +
+            "AND category != 'تحويل داخلي'"
     )
     fun rangeTotalsFlow(accountId: Long, fromDate: String, toDate: String): Flow<RangeTotalsRow>
 
     @Query(
         "SELECT COALESCE(SUM(CASE WHEN direction = 'out' THEN amount ELSE 0 END), 0) AS outTotal, " +
             "COALESCE(SUM(CASE WHEN direction = 'in' THEN amount ELSE 0 END), 0) AS inTotal " +
-            "FROM expenses WHERE accountId = :accountId AND date BETWEEN :fromDate AND :toDate"
+            "FROM expenses WHERE accountId = :accountId AND date BETWEEN :fromDate AND :toDate " +
+            "AND category != 'تحويل داخلي'"
     )
     suspend fun rangeTotalsList(accountId: Long, fromDate: String, toDate: String): RangeTotalsRow
 
     @Query(
         "SELECT date, COALESCE(SUM(amount), 0) AS outTotal FROM expenses " +
             "WHERE accountId = :accountId AND direction = 'out' AND date >= :fromDate " +
+            "AND category != 'تحويل داخلي' " +
             "GROUP BY date ORDER BY date"
     )
     fun dailyOutFlow(accountId: Long, fromDate: String): Flow<List<DayOutRow>>
@@ -181,6 +186,7 @@ interface ExpenseDao {
     @Query(
         "SELECT category, COALESCE(SUM(amount), 0) AS total FROM expenses " +
             "WHERE accountId = :accountId AND direction = 'out' AND date LIKE :monthPrefix || '%' " +
+            "AND category != 'تحويل داخلي' " +
             "GROUP BY category ORDER BY total DESC"
     )
     fun categoryMonthFlow(accountId: Long, monthPrefix: String): Flow<List<CategorySpendRow>>
@@ -188,6 +194,7 @@ interface ExpenseDao {
     @Query(
         "SELECT category, COALESCE(SUM(amount), 0) AS total FROM expenses " +
             "WHERE accountId = :accountId AND direction = 'out' AND date LIKE :monthPrefix || '%' " +
+            "AND category != 'تحويل داخلي' " +
             "GROUP BY category ORDER BY total DESC"
     )
     suspend fun categoryMonth(accountId: Long, monthPrefix: String): List<CategorySpendRow>
@@ -198,6 +205,7 @@ interface ExpenseDao {
     @Query(
         "SELECT note, amount, substr(date, 1, 7) AS month FROM expenses " +
             "WHERE accountId = :accountId AND direction = 'out' AND length(date) >= 7 AND trim(note) != '' " +
+            "AND category != 'تحويل داخلي' " +
             "GROUP BY lower(trim(note)), amount, substr(date, 1, 7)"
     )
     fun subscriptionCandidatesFlow(accountId: Long): Flow<List<SubscriptionCandidateRow>>
@@ -480,4 +488,17 @@ interface ExpenseDao {
     suspend fun insertSmsBatch(expenses: List<Expense>) {
         if (expenses.isNotEmpty()) insertExpenses(expenses)
     }
+
+    /** تحويل داخلي بين حسابين في معاملة واحدة (صرف من الأول + وارد للتاني). */
+    @Transaction
+    suspend fun insertTransfer(outExpense: Expense, inExpense: Expense) {
+        insertExpense(outExpense)
+        insertExpense(inExpense)
+    }
+
+    @Query("DELETE FROM merchant_rules WHERE id = :id")
+    suspend fun deleteMerchantRuleById(id: Long)
+
+    @Query("DELETE FROM linked_digits WHERE last4 = :last4")
+    suspend fun deleteLinkedDigit(last4: String)
 }

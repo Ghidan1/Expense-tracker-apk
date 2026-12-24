@@ -5,6 +5,9 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.FileProvider
@@ -31,7 +34,7 @@ fun compareVersions(a: String, b: String): Int {
  * No financial, account, SMS, or personal data is sent.
  */
 object Update {
-    const val CURRENT_VERSION = "2.8.1"
+    const val CURRENT_VERSION = "2.9.0"
     const val WEBPAGE_URL = "https://ghidan1.github.io/Expense-tracker-apk/"
     private const val API = "https://api.github.com/repos/Ghidan1/Expense-tracker-apk/releases/latest"
     const val DOWNLOAD_URL =
@@ -47,6 +50,20 @@ object Update {
         object Failed : CheckResult()
     }
 
+    /** Reads the installed versionName from PackageManager so it never drifts from Gradle. */
+    fun installedVersion(ctx: Context): String = runCatching {
+        val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ctx.packageManager.getPackageInfo(
+                ctx.packageName,
+                android.content.pm.PackageManager.PackageInfoFlags.of(0)
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            ctx.packageManager.getPackageInfo(ctx.packageName, 0)
+        }
+        info.versionName?.takeIf { it.isNotBlank() } ?: CURRENT_VERSION
+    }.getOrDefault(CURRENT_VERSION)
+
     fun isAutoUpdateEnabled(ctx: Context): Boolean =
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("auto_update", true)
 
@@ -59,31 +76,37 @@ object Update {
         val release = withContext(Dispatchers.IO) {
             runCatching {
                 val conn = URL(API).openConnection() as HttpURLConnection
-                conn.connectTimeout = 8000
-                conn.readTimeout = 8000
-                conn.setRequestProperty("Accept", "application/vnd.github+json")
-                val text = conn.inputStream.bufferedReader().readText()
-                val json = JSONObject(text)
-                var apkUrl = DOWNLOAD_URL
-                val assets = json.optJSONArray("assets")
-                if (assets != null) {
-                    for (i in 0 until assets.length()) {
-                        val asset = assets.optJSONObject(i) ?: continue
-                        if (asset.optString("name").endsWith(".apk")) {
-                            apkUrl = asset.optString("browser_download_url", apkUrl)
-                            break
+                try {
+                    conn.connectTimeout = 8000
+                    conn.readTimeout = 8000
+                    conn.setRequestProperty("Accept", "application/vnd.github+json")
+                    if (conn.responseCode !in 200..299) return@runCatching null
+                    val text = conn.inputStream.bufferedReader().use { it.readText() }
+                    val json = JSONObject(text)
+                    var apkUrl = DOWNLOAD_URL
+                    val assets = json.optJSONArray("assets")
+                    if (assets != null) {
+                        for (i in 0 until assets.length()) {
+                            val asset = assets.optJSONObject(i) ?: continue
+                            if (asset.optString("name").endsWith(".apk")) {
+                                apkUrl = asset.optString("browser_download_url", apkUrl)
+                                break
+                            }
                         }
                     }
+                    Release(
+                        json.optString("tag_name").removePrefix("v"),
+                        json.optString("body"),
+                        apkUrl
+                    )
+                } finally {
+                    conn.disconnect()
                 }
-                Release(
-                    json.optString("tag_name").removePrefix("v"),
-                    json.optString("body"),
-                    apkUrl
-                )
             }.getOrNull()
         } ?: return CheckResult.Failed
 
-        if (release.version.isBlank() || compareVersions(release.version, CURRENT_VERSION) <= 0) {
+        val current = installedVersion(ctx)
+        if (release.version.isBlank() || compareVersions(release.version, current) <= 0) {
             return CheckResult.UpToDate
         }
         val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -101,29 +124,54 @@ object Update {
         onProgress: (Int) -> Unit
     ): Boolean {
         val file = withContext(Dispatchers.IO) {
+            val dir = File(ctx.cacheDir, "updates").apply { mkdirs() }
+            val tmp = File(dir, "WalletWise.apk.tmp")
+            val out = File(dir, "WalletWise.apk")
             runCatching {
-                val dir = File(ctx.cacheDir, "updates").apply { mkdirs() }
-                val out = File(dir, "WalletWise.apk")
                 val conn = URL(release.downloadUrl).openConnection() as HttpURLConnection
-                conn.connectTimeout = 15000
-                conn.readTimeout = 30000
-                conn.instanceFollowRedirects = true
-                val total = conn.contentLengthLong
-                conn.inputStream.use { input ->
-                    out.outputStream().use { output ->
-                        val buffer = ByteArray(64 * 1024)
-                        var done = 0L
-                        var read: Int
-                        while (input.read(buffer).also { read = it } > 0) {
-                            output.write(buffer, 0, read)
-                            done += read
-                            if (total > 0) onProgress((done * 100 / total).toInt().coerceIn(0, 100))
+                try {
+                    conn.connectTimeout = 15000
+                    conn.readTimeout = 30000
+                    conn.instanceFollowRedirects = true
+                    if (conn.responseCode !in 200..299) return@runCatching null
+                    val total = conn.contentLengthLong
+                    conn.inputStream.use { input ->
+                        tmp.outputStream().use { output ->
+                            val buffer = ByteArray(64 * 1024)
+                            var done = 0L
+                            var read: Int
+                            while (input.read(buffer).also { read = it } > 0) {
+                                output.write(buffer, 0, read)
+                                done += read
+                                if (total > 0) onProgress((done * 100 / total).toInt().coerceIn(0, 100))
+                            }
                         }
                     }
+                    if (out.exists()) out.delete()
+                    if (!tmp.renameTo(out)) {
+                        tmp.copyTo(out, overwrite = true)
+                        tmp.delete()
+                    }
+                    out
+                } finally {
+                    conn.disconnect()
                 }
-                out
+            }.onFailure {
+                tmp.delete()
             }.getOrNull()
         } ?: return false
+
+        // On Android 8+, guide user to allow installing from this app if not granted yet.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            !ctx.packageManager.canRequestPackageInstalls()
+        ) {
+            val settingsIntent = Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:${ctx.packageName}")
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { ctx.startActivity(settingsIntent) }
+            return false
+        }
 
         val uri = FileProvider.getUriForFile(ctx, "com.ahmed.expensetracker.files", file)
         val install = Intent(Intent.ACTION_VIEW).apply {

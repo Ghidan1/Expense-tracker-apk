@@ -173,10 +173,20 @@ fun darkScheme(theme: WalletTheme = WalletThemes[0]) = darkColorScheme(
     onPrimary = Color(0xFF06281C), onBackground = Color(0xFFE8EDE9), onSurface = Color(0xFFE8EDE9)
 )
 
+// ---------- Privacy mode (إخفاء الأرصدة والمبالغ في الواجهة) ----------
+object PrivacyState {
+    var hideAmounts by mutableStateOf(false)
+}
+
 // ---------- Formatting helpers ----------
 // egp() itself lives in LocaleHelper.kt (language-aware: ج.م / EGP);
-// this wrapper keeps the existing call sites in the ui package working.
-fun egp(piasters: Long): String = com.ahmed.expensetracker.egp(piasters)
+// when PrivacyState.hideAmounts is active, all UI amounts mask instantly.
+fun egp(piasters: Long): String =
+    if (PrivacyState.hideAmounts) {
+        if (com.ahmed.expensetracker.AppLanguage.isArabic) "•••••• ج.م" else "EGP ••••••"
+    } else {
+        com.ahmed.expensetracker.egp(piasters)
+    }
 
 fun egpShort(piasters: Long): String = egp(piasters)
 

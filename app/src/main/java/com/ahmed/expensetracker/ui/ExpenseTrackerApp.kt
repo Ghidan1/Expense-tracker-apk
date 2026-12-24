@@ -54,6 +54,9 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -185,7 +188,7 @@ fun ExpenseTrackerApp(
     val overview by vm.overview.collectAsState()
     val creditStatement by vm.creditStatement.collectAsState()
     val filtered by vm.filteredMovements.collectAsState()
-    val today = LocalDate.now()
+    val today by vm.today.collectAsState()
     // عناصر دخلت قبل كده — عشان حركة الدخول متتكررش مع السكرول.
     val seenKeys = remember { mutableSetOf<Any>() }
 
@@ -208,8 +211,22 @@ fun ExpenseTrackerApp(
         }
     }
     var showBalance by remember { mutableStateOf(false) }
+    var showTransfer by remember { mutableStateOf(false) }
     var showExportImport by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    var biometricLock by remember { mutableStateOf(prefs.getBoolean("biometric_lock", false)) }
+    var hideOnLaunch by remember { mutableStateOf(prefs.getBoolean("hide_balances_on_launch", false)) }
+    val biometricAvailable = remember {
+        val authenticators = androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG or
+            androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK or
+            androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        androidx.biometric.BiometricManager.from(context).canAuthenticate(authenticators) ==
+            androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS
+    }
+    val merchantRules by vm.merchantRules.collectAsState()
+    val linkedDigits by vm.linkedDigits.collectAsState()
+    val transferDoneMsg = stringResource(R.string.transfer_done)
+    val csvShareTitle = stringResource(R.string.export_csv_share_title)
     // بحث وتصفية الحركات: مرفوعة هنا عشان زرار باك يقفلها قبل ما يغير التبويب
     var filtersExpanded by remember { mutableStateOf(false) }
     var themeId by remember { mutableStateOf(prefs.getString("wallet_theme", WalletThemes[0].id) ?: WalletThemes[0].id) }
@@ -360,6 +377,18 @@ fun ExpenseTrackerApp(
                                     color = accountAccent(acc)
                                 )
                             }
+                            IconButton(onClick = { PrivacyState.hideAmounts = !PrivacyState.hideAmounts }) {
+                                Icon(
+                                    imageVector = if (PrivacyState.hideAmounts) Icons.Default.VisibilityOff
+                                    else Icons.Default.Visibility,
+                                    contentDescription = stringResource(
+                                        if (PrivacyState.hideAmounts) R.string.privacy_toggle_show
+                                        else R.string.privacy_toggle_hide
+                                    ),
+                                    tint = if (PrivacyState.hideAmounts) GreenBright
+                                    else MaterialTheme.colorScheme.onBackground
+                                )
+                            }
                             IconButton(onClick = { showSettings = true }) {
                                 Icon(
                                     Icons.Default.Settings,
@@ -391,6 +420,17 @@ fun ExpenseTrackerApp(
                                     stringResource(R.string.add_from_message),
                                     fontWeight = FontWeight.Bold, maxLines = 1
                                 )
+                            }
+                            if (accounts.size >= 2) {
+                                OutlinedButton(
+                                    onClick = { showTransfer = true },
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Default.SwapHoriz,
+                                        contentDescription = stringResource(R.string.transfer_button)
+                                    )
+                                }
                             }
                         }
                         if (pendingCount > 0) {
@@ -646,6 +686,18 @@ fun ExpenseTrackerApp(
                         themeId = newTheme
                         prefs.edit().putString("wallet_theme", newTheme).apply()
                     },
+                    biometricLock = biometricLock,
+                    biometricAvailable = biometricAvailable,
+                    onBiometricLockChange = { enabled ->
+                        biometricLock = enabled
+                        prefs.edit().putBoolean("biometric_lock", enabled).apply()
+                    },
+                    hideOnLaunch = hideOnLaunch,
+                    onHideOnLaunchChange = { enabled ->
+                        hideOnLaunch = enabled
+                        prefs.edit().putBoolean("hide_balances_on_launch", enabled).apply()
+                        if (enabled) PrivacyState.hideAmounts = true
+                    },
                     autoUpdate = autoUpdate,
                     onAutoUpdateChange = { enabled ->
                         autoUpdate = enabled
@@ -670,6 +722,45 @@ fun ExpenseTrackerApp(
                     onExportImport = {
                         showSettings = false
                         showExportImport = true
+                    },
+                    onExportCsv = {
+                        vm.exportCsv(accountId = null) { csv ->
+                            runCatching {
+                                val dir = java.io.File(context.cacheDir, "exports").apply { mkdirs() }
+                                val file = java.io.File(dir, "WalletWise-${LocalDate.now()}.csv")
+                                file.writeText(csv)
+                                val uri = androidx.core.content.FileProvider.getUriForFile(
+                                    context, "com.ahmed.expensetracker.files", file
+                                )
+                                val share = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                    type = "text/csv"
+                                    putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                                    addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                context.startActivity(android.content.Intent.createChooser(share, csvShareTitle))
+                            }
+                        }
+                    },
+                    onRestoreBackupJson = { json, onDone ->
+                        vm.importJsonText(json, onDone)
+                    },
+                    accounts = accounts,
+                    merchantRules = merchantRules,
+                    linkedDigits = linkedDigits,
+                    onDeleteRule = { vm.deleteMerchantRule(it) },
+                    onDeleteLinkedDigit = { vm.deleteLinkedDigit(it) }
+                )
+            }
+            if (showTransfer) {
+                TransferDialog(
+                    accounts = accounts,
+                    defaultFromId = selectedId,
+                    onDismiss = { showTransfer = false },
+                    onConfirm = { from, to, amount, note ->
+                        vm.transferBetweenAccounts(from, to, amount, note = note) {
+                            showTransfer = false
+                            scope.launch { snackbarHostState.showSnackbar(transferDoneMsg) }
+                        }
                     }
                 )
             }

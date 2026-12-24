@@ -56,6 +56,29 @@ class BackupWorker(
         private const val FILE_PREFIX = "expense-tracker-backup-"
         private const val MAX_BACKUPS = 3
 
+        fun backupDir(context: Context): File =
+            File(context.filesDir, "backups").apply { if (!exists()) mkdirs() }
+
+        /** قائمة النسخ المحلية الأوتوماتيك مرتبة من الأحدث للأقدم. */
+        fun listBackups(context: Context): List<File> =
+            backupDir(context).listFiles { file ->
+                file.isFile && file.name.startsWith(FILE_PREFIX) && file.name.endsWith(".json")
+            }?.sortedByDescending { it.name } ?: emptyList()
+
+        /** إنشاء نسخة محلية فورية الآن وتنظيف القديم. */
+        suspend fun createBackupNow(context: Context): File {
+            val json = Repository(AppDatabase.get(context).dao()).exportJson()
+            val dir = backupDir(context)
+            val datePart = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
+            val target = File(dir, "$FILE_PREFIX$datePart.json")
+            target.writeText(json)
+            val backups = dir.listFiles { file ->
+                file.isFile && file.name.startsWith(FILE_PREFIX) && file.name.endsWith(".json")
+            }?.sortedByDescending { it.name } ?: emptyList()
+            backups.drop(MAX_BACKUPS).forEach { it.delete() }
+            return target
+        }
+
         fun schedule(context: Context) {
             val request = PeriodicWorkRequestBuilder<BackupWorker>(
                 7, TimeUnit.DAYS,

@@ -12,8 +12,8 @@ android {
         applicationId = "com.ahmed.expensetracker"
         minSdk = 24
         targetSdk = 34
-        versionCode = 13
-        versionName = "2.8.1"
+        versionCode = 14
+        versionName = "2.9.0"
     }
 
     // Fixed signing key (from CI secrets) so updates install over old versions.
@@ -104,6 +104,8 @@ dependencies {
     // ويدجت الشاشة الرئيسية + مهام الخلفية (تنبيه أقساط / نسخ احتياطي)
     implementation("androidx.glance:glance-appwidget:1.1.1")
     implementation("androidx.work:work-runtime-ktx:2.9.1")
+    // قفل اختياري بالبصمة / قفل الشاشة
+    implementation("androidx.biometric:biometric:1.1.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")

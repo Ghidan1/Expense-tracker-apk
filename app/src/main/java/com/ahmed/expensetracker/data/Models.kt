@@ -22,9 +22,30 @@ object SeedData {
 fun egpToPiasters(amount: Double): Long =
     BigDecimal.valueOf(amount).movePointRight(2).setScale(0, RoundingMode.HALF_UP).toLong()
 
+/** التصنيف القياسي للتحويل بين حسابات المستخدم (مستبعد من إحصائيات الصرف، داخل في الأرصدة). */
+const val INTERNAL_TRANSFER_CATEGORY = "تحويل داخلي"
+
+/** توحيد الأرقام العربية الهندية (٠-٩) والفارسية (۰-۹) لأرقام لاتينية (0-9). */
+fun normalizeDigits(text: String): String {
+    if (text.isEmpty()) return text
+    val sb = StringBuilder(text.length)
+    for (ch in text) {
+        sb.append(
+            when (ch) {
+                in '٠'..'٩' -> ('0'.code + (ch.code - '٠'.code)).toChar()
+                in '۰'..'۹' -> ('0'.code + (ch.code - '۰'.code)).toChar()
+                '٫' -> '.'
+                '٬' -> ','
+                else -> ch
+            }
+        )
+    }
+    return sb.toString()
+}
+
 /** تحويل نص مبلغ مكتوب (جنيه) لقروش — null لو النص مش رقم صالح. */
 fun parseMoneyToPiasters(text: String): Long? {
-    val cleaned = text.trim().replace(",", "")
+    val cleaned = normalizeDigits(text).trim().replace(",", "")
     if (cleaned.isEmpty()) return null
     return runCatching {
         BigDecimal(cleaned).movePointRight(2).setScale(0, RoundingMode.HALF_UP).toLong()

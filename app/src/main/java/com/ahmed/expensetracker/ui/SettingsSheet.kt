@@ -16,6 +16,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -33,16 +35,23 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -59,22 +68,28 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
 import com.ahmed.expensetracker.AppLanguage
 import com.ahmed.expensetracker.R
 import com.ahmed.expensetracker.data.Account
+import com.ahmed.expensetracker.data.LinkedDigit
+import com.ahmed.expensetracker.data.MerchantRule
+import com.ahmed.expensetracker.displayCategory
+import com.ahmed.expensetracker.work.BackupWorker
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 
 /** أقسام ورقة الإعدادات — قسم واحد بس مفتوح في كل مرة. */
-private enum class SettingsSection { APPEARANCE, STATEMENT, UPDATES, BACKUP }
+private enum class SettingsSection { APPEARANCE, SECURITY, STATEMENT, BACKUP, RULES, UPDATES }
 
 /**
  * الإعدادات كلها في ورقة هادية بتطلع فوق الصفحة الحالية بأنيميشن ناعم
  * (ModalBottomSheet + تعتيم)، والسحب لتحت أو زرار القفل أو باك بيرجعك
  * لنفس الصفحة والتبويب ومكان السكرول زي ما كنت.
- * جواها أكورديون: المظهر / كشف الكريديت / التحديثات / النسخ الاحتياطي،
- * وكل قسم مقفول بيبين ملخصه في سطر.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SettingsSheet(
     onDismiss: () -> Unit,
@@ -84,6 +99,11 @@ fun SettingsSheet(
     onToggleDark: () -> Unit,
     themeId: String,
     onThemeChange: (String) -> Unit,
+    biometricLock: Boolean,
+    biometricAvailable: Boolean,
+    onBiometricLockChange: (Boolean) -> Unit,
+    hideOnLaunch: Boolean,
+    onHideOnLaunchChange: (Boolean) -> Unit,
     autoUpdate: Boolean,
     onAutoUpdateChange: (Boolean) -> Unit,
     onOpenWebpage: () -> Unit,
@@ -91,13 +111,27 @@ fun SettingsSheet(
     updateMessage: String?,
     statementAccount: Account?,
     onStatementSettingsChange: (Account) -> Unit,
-    onExportImport: () -> Unit
+    onExportImport: () -> Unit,
+    onExportCsv: () -> Unit,
+    onRestoreBackupJson: (String, (Boolean) -> Unit) -> Unit,
+    accounts: List<Account>,
+    merchantRules: List<MerchantRule>,
+    linkedDigits: List<LinkedDigit>,
+    onDeleteRule: (Long) -> Unit,
+    onDeleteLinkedDigit: (String) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val currentTheme = walletTheme(themeId)
     var openSection by remember { mutableStateOf<SettingsSection?>(SettingsSection.APPEARANCE) }
+    var localBackups by remember { mutableStateOf(BackupWorker.listBackups(context)) }
+    var backupStatusMsg by remember { mutableStateOf<String?>(null) }
+    var pendingRestoreFile by remember { mutableStateOf<File?>(null) }
+    val backupCreatedMsg = stringResource(R.string.backup_created_msg)
+    val restoreDoneMsg = stringResource(R.string.restore_done_msg)
+    val restoreFailedMsg = stringResource(R.string.restore_failed_msg)
+    val accountsById = remember(accounts) { accounts.associateBy { it.id } }
 
     fun close() {
         scope.launch { sheetState.hide() }.invokeOnCompletion {
@@ -106,6 +140,9 @@ fun SettingsSheet(
     }
     fun toggle(section: SettingsSection) {
         openSection = if (openSection == section) null else section
+        if (openSection == SettingsSection.BACKUP) {
+            localBackups = BackupWorker.listBackups(context)
+        }
     }
 
     ModalBottomSheet(
@@ -210,6 +247,56 @@ fun SettingsSheet(
                 }
             }
 
+            // ---------- الأمان والخصوصية: البصمة + إخفاء الأرصدة ----------
+            SettingsAccordion(
+                icon = "🔒",
+                title = stringResource(R.string.security_section),
+                summary = stringResource(
+                    if (biometricLock) R.string.security_summary_on else R.string.security_summary_off
+                ),
+                expanded = openSection == SettingsSection.SECURITY,
+                onToggle = { toggle(SettingsSection.SECURITY) }
+            ) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(stringResource(R.string.biometric_lock_title), fontWeight = FontWeight.Bold)
+                        Text(
+                            stringResource(
+                                if (biometricAvailable) R.string.biometric_lock_desc
+                                else R.string.biometric_not_available
+                            ),
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+                        )
+                    }
+                    Switch(
+                        checked = biometricLock,
+                        enabled = biometricAvailable || biometricLock,
+                        onCheckedChange = onBiometricLockChange
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(stringResource(R.string.hide_on_launch_title), fontWeight = FontWeight.Bold)
+                        Text(
+                            stringResource(R.string.hide_on_launch_desc),
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+                        )
+                    }
+                    Switch(checked = hideOnLaunch, onCheckedChange = onHideOnLaunchChange)
+                }
+            }
+
             // ---------- كشف الكريديت: أيام الإصدار والتنبيه والدفع ----------
             SettingsAccordion(
                 icon = "🧾",
@@ -254,6 +341,194 @@ fun SettingsSheet(
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
                         fontSize = 14.sp
                     )
+                }
+            }
+
+            // ---------- النسخ الاحتياطي: JSON + CSV + النسخ التلقائية المحلية ----------
+            SettingsAccordion(
+                icon = "💾",
+                title = stringResource(R.string.backup_section),
+                summary = stringResource(R.string.backup_summary),
+                expanded = openSection == SettingsSection.BACKUP,
+                onToggle = { toggle(SettingsSection.BACKUP) }
+            ) {
+                Text(
+                    stringResource(R.string.export_import_desc),
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
+                    fontSize = 13.sp
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(onClick = onExportImport, modifier = Modifier.weight(1f)) {
+                        Text(stringResource(R.string.export_import), maxLines = 1)
+                    }
+                    OutlinedButton(onClick = onExportCsv, modifier = Modifier.weight(1f)) {
+                        Text(stringResource(R.string.export_csv_button), maxLines = 1)
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f))
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        stringResource(R.string.local_backups_title),
+                        fontWeight = FontWeight.Bold, fontSize = 14.sp
+                    )
+                    TextButton(onClick = {
+                        scope.launch {
+                            withContext(Dispatchers.IO) { BackupWorker.createBackupNow(context) }
+                            localBackups = BackupWorker.listBackups(context)
+                            backupStatusMsg = backupCreatedMsg
+                        }
+                    }) {
+                        Text(stringResource(R.string.backup_now_button), fontSize = 13.sp)
+                    }
+                }
+                if (localBackups.isEmpty()) {
+                    Text(
+                        stringResource(R.string.local_backups_empty),
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                    )
+                } else {
+                    localBackups.forEach { file ->
+                        val label = formatBackupLabel(file)
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                label,
+                                modifier = Modifier.weight(1f),
+                                fontSize = 13.sp
+                            )
+                            IconButton(onClick = {
+                                runCatching {
+                                    val uri = FileProvider.getUriForFile(
+                                        context, "com.ahmed.expensetracker.files", file
+                                    )
+                                    val share = Intent(Intent.ACTION_SEND).apply {
+                                        type = "application/json"
+                                        putExtra(Intent.EXTRA_STREAM, uri)
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    context.startActivity(Intent.createChooser(share, file.name))
+                                }
+                            }) {
+                                Icon(
+                                    Icons.Default.Share,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Button(
+                                onClick = { pendingRestoreFile = file },
+                                colors = ButtonDefaults.buttonColors(containerColor = currentTheme.primary),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                                    horizontal = 12.dp, vertical = 4.dp
+                                )
+                            ) {
+                                Text(stringResource(R.string.restore_button), fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+                backupStatusMsg?.let { msg ->
+                    Spacer(Modifier.height(6.dp))
+                    Text(msg, color = currentTheme.primary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                }
+            }
+
+            // ---------- قواعد التجار والأرقام المربوطة ----------
+            SettingsAccordion(
+                icon = "🏷️",
+                title = stringResource(R.string.rules_section),
+                summary = stringResource(
+                    R.string.rules_summary, merchantRules.size, linkedDigits.size
+                ),
+                expanded = openSection == SettingsSection.RULES,
+                onToggle = { toggle(SettingsSection.RULES) }
+            ) {
+                Text(
+                    stringResource(R.string.learned_rules_title),
+                    fontWeight = FontWeight.Bold, fontSize = 13.sp
+                )
+                Spacer(Modifier.height(6.dp))
+                if (merchantRules.isEmpty()) {
+                    Text(
+                        stringResource(R.string.learned_rules_empty),
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                    )
+                } else {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        merchantRules.forEach { rule ->
+                            InputChip(
+                                selected = false,
+                                onClick = { onDeleteRule(rule.id) },
+                                label = {
+                                    Text(
+                                        "${rule.merchantKey} → ${displayCategory(rule.category)}",
+                                        fontSize = 12.sp
+                                    )
+                                },
+                                trailingIcon = {
+                                    Icon(
+                                        Icons.Default.Close,
+                                        contentDescription = stringResource(R.string.delete),
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    stringResource(R.string.linked_digits_title),
+                    fontWeight = FontWeight.Bold, fontSize = 13.sp
+                )
+                Spacer(Modifier.height(6.dp))
+                if (linkedDigits.isEmpty()) {
+                    Text(
+                        stringResource(R.string.linked_digits_empty),
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                    )
+                } else {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        linkedDigits.forEach { digit ->
+                            val accName = accountsById[digit.accountId]?.let { accountDisplayName(it) }
+                                ?: "#${digit.accountId}"
+                            InputChip(
+                                selected = false,
+                                onClick = { onDeleteLinkedDigit(digit.last4) },
+                                label = {
+                                    Text("•••• ${digit.last4} → $accName", fontSize = 12.sp)
+                                },
+                                trailingIcon = {
+                                    Icon(
+                                        Icons.Default.Close,
+                                        contentDescription = stringResource(R.string.delete),
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            )
+                        }
+                    }
                 }
             }
 
@@ -321,25 +596,6 @@ fun SettingsSheet(
                 }
             }
 
-            // ---------- النسخ الاحتياطي: تصدير واستيراد ----------
-            SettingsAccordion(
-                icon = "💾",
-                title = stringResource(R.string.backup_section),
-                summary = stringResource(R.string.backup_summary),
-                expanded = openSection == SettingsSection.BACKUP,
-                onToggle = { toggle(SettingsSection.BACKUP) }
-            ) {
-                Text(
-                    stringResource(R.string.export_import_desc),
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-                    fontSize = 13.sp
-                )
-                Spacer(Modifier.height(10.dp))
-                OutlinedButton(onClick = onExportImport, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.export_import))
-                }
-            }
-
             Spacer(Modifier.height(12.dp))
             OutlinedButton(
                 onClick = {
@@ -360,6 +616,44 @@ fun SettingsSheet(
             )
         }
     }
+
+    pendingRestoreFile?.let { file ->
+        AlertDialog(
+            onDismissRequest = { pendingRestoreFile = null },
+            title = { Text(stringResource(R.string.restore_confirm_title), fontWeight = FontWeight.Bold) },
+            text = { Text(stringResource(R.string.restore_confirm_body, formatBackupLabel(file))) },
+            confirmButton = {
+                TextButton(onClick = {
+                    val target = file
+                    pendingRestoreFile = null
+                    scope.launch {
+                        val json = withContext(Dispatchers.IO) { runCatching { target.readText() }.getOrNull() }
+                        if (json != null) {
+                            onRestoreBackupJson(json) { ok ->
+                                backupStatusMsg = if (ok) restoreDoneMsg else restoreFailedMsg
+                            }
+                        } else {
+                            backupStatusMsg = restoreFailedMsg
+                        }
+                    }
+                }) { Text(stringResource(R.string.restore_button), fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRestoreFile = null }) {
+                    Text(stringResource(R.string.back))
+                }
+            }
+        )
+    }
+}
+
+private fun formatBackupLabel(file: File): String {
+    val rawDate = file.name.removePrefix("expense-tracker-backup-").removeSuffix(".json")
+    val date = if (rawDate.length == 8) {
+        "${rawDate.substring(0, 4)}-${rawDate.substring(4, 6)}-${rawDate.substring(6, 8)}"
+    } else rawDate
+    val kb = ((file.length() + 1023L) / 1024L).coerceAtLeast(1L)
+    return "$date · $kb KB"
 }
 
 /** قسم أكورديون هادي: هيدر بملخص وشيفرون بيلف، وفتح/قفل ناعم 280ms. */

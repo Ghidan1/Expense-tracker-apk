@@ -131,7 +131,7 @@ object SmsParser {
     fun parseAny(text: String): ParsedSms? = parseInternal(text, requireCard = false)
 
     private fun parseInternal(text: String, requireCard: Boolean): ParsedSms? {
-        val t = text.trim()
+        val t = normalizeDigits(text).trim()
         // رقم البطاقة / الحساب: ending with#7900 / رقم 9014 / المنتهية بـ 0495 / ending 7900 / *7900 / card 7900
         val cardMatch = cardRegex.find(t)
         if (cardMatch == null && requireCard) return null // لا نخمّن رقمًا عشوائيًا
@@ -817,6 +817,84 @@ class Repository(private val dao: ExpenseDao) {
         )
         true
     }
+
+    /** تحويل داخلي بين حسابين — يخصم من المصدر ويضيف للوجهة من غير احتسابه كمصروف مكرر. */
+    suspend fun transferBetweenAccounts(
+        fromAccount: Account,
+        toAccount: Account,
+        amount: Long,
+        date: String = LocalDate.now().toString(),
+        note: String = ""
+    ) {
+        if (fromAccount.id == toAccount.id || amount <= 0L) return
+        val ref = "TRF-${System.currentTimeMillis()}"
+        val outNote = note.trim().ifBlank { "تحويل إلى ${toAccount.name}" }
+        val inNote = note.trim().ifBlank { "تحويل من ${fromAccount.name}" }
+        dao.insertTransfer(
+            outExpense = Expense(
+                accountId = fromAccount.id,
+                amount = amount,
+                direction = "out",
+                category = INTERNAL_TRANSFER_CATEGORY,
+                note = outNote,
+                date = date,
+                reference = ref
+            ),
+            inExpense = Expense(
+                accountId = toAccount.id,
+                amount = amount,
+                direction = "in",
+                category = INTERNAL_TRANSFER_CATEGORY,
+                note = inNote,
+                date = date,
+                reference = ref
+            )
+        )
+    }
+
+    suspend fun deleteMerchantRule(id: Long) = dao.deleteMerchantRuleById(id)
+
+    suspend fun deleteLinkedDigit(last4: String) = dao.deleteLinkedDigit(last4)
+
+    /** تصدير الحركات كـ CSV متوافق مع Excel (UTF-8 مع BOM). */
+    suspend fun exportCsv(accountId: Long? = null): String = withContext(Dispatchers.Default) {
+        val accountsById = dao.accountsList().associateBy { it.id }
+        val all = dao.allExpenses().let { list ->
+            if (accountId != null) list.filter { it.accountId == accountId } else list
+        }
+        formatExpensesCsv(all, accountsById)
+    }
+}
+
+/** تنسيق قائمة حركات كـ CSV متوافق مع Excel (UTF-8 BOM + هروب الفواصل وعلامات التنصيص). */
+fun formatExpensesCsv(expenses: List<Expense>, accountsById: Map<Long, Account>): String {
+    fun esc(value: String): String {
+        val safe = if (value.startsWith("=") || value.startsWith("+") || value.startsWith("-") || value.startsWith("@")) {
+            "'$value"
+        } else value
+        return if (safe.contains(',') || safe.contains('"') || safe.contains('\n') || safe.contains('\r')) {
+            "\"${safe.replace("\"", "\"\"")}\""
+        } else safe
+    }
+    val sb = StringBuilder("\uFEFF")
+    sb.appendLine("Date,Time,Account,Direction,Category,Amount_EGP,Note,Reference")
+    for (e in expenses) {
+        val accName = accountsById[e.accountId]?.name ?: "#${e.accountId}"
+        val dir = if (e.direction == "in") "In" else "Out"
+        sb.appendLine(
+            listOf(
+                esc(e.date),
+                esc(e.time),
+                esc(accName),
+                dir,
+                esc(e.category),
+                piastersToInput(e.amount),
+                esc(e.note),
+                esc(e.reference)
+            ).joinToString(",")
+        )
+    }
+    return sb.toString()
 }
 
 /** محتوى ملف استيراد محلل ومتحقق منه بالكامل، جاهز للاستبدال في معاملة واحدة. */

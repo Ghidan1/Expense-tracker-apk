@@ -130,6 +130,7 @@ private val categoryArabicToEnglish = mapOf(
     "سداد كارت" to "Card payment",
     "استرداد" to "Refund",
     "اشتراكات" to "Subscriptions",
+    "تحويل داخلي" to "Internal transfer",
     "غير معروف" to "Unknown"
 )
 private val categoryEnglishToArabic = categoryArabicToEnglish.entries.associate { (ar, en) -> en to ar }

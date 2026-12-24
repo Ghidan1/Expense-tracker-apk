@@ -104,9 +104,9 @@ fun computeFilteredMovements(
     period: String,
     catFilter: String,
     fromDate: LocalDate,
-    toDate: LocalDate
+    toDate: LocalDate,
+    today: LocalDate = LocalDate.now()
 ): FilteredMovements {
-    val today = LocalDate.now()
     val weekFields = WeekFields.of(DayOfWeek.SATURDAY, 1)
     val weekStart = today.with(weekFields.dayOfWeek(), 1)
     val weekEnd = weekStart.plusDays(6)
@@ -175,6 +175,15 @@ class ExpenseTrackerViewModel(private val repo: Repository) : ViewModel() {
 
     private val _homeTab = MutableStateFlow(HomeTab.OVERVIEW)
     val homeTab: StateFlow<HomeTab> = _homeTab
+
+    // تاريخ اليوم الحي — بيتحدّث مع onResume عشان لو التطبيق فضل مفتوح لتاني يوم/شهر.
+    private val _today = MutableStateFlow(LocalDate.now())
+    val today: StateFlow<LocalDate> = _today
+
+    fun refreshToday() {
+        val now = LocalDate.now()
+        if (_today.value != now) _today.value = now
+    }
 
     init {
         // لو الحساب المختار اتحذف أو الاستيراد بدّل الحسابات، ننقل الاختيار
@@ -257,11 +266,13 @@ class ExpenseTrackerViewModel(private val repo: Repository) : ViewModel() {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /** إنفاق الشهر الحالي لكل تصنيف (للميزانيات) — SQL GROUP BY. */
-    val categorySpendThisMonth: StateFlow<Map<String, Long>> = _selectedAccountId
-        .flatMapLatest { repo.categoryMonthFlow(it, YearMonth.now().toString()) }
-        .map { rows -> rows.associate { it.category to it.total } }
-        .distinctUntilChanged()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+    val categorySpendThisMonth: StateFlow<Map<String, Long>> =
+        combine(_selectedAccountId, _today) { id, today -> id to YearMonth.from(today).toString() }
+            .distinctUntilChanged()
+            .flatMapLatest { (id, ym) -> repo.categoryMonthFlow(id, ym) }
+            .map { rows -> rows.associate { it.category to it.total } }
+            .distinctUntilChanged()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
     /** إجماليات كل حساب — SUM/GROUP BY في SQL، مصدر واحد لكل الكروت. */
     val accountTotals: StateFlow<Map<Long, AccountTotals>> = repo.accountTotalsFlow()
@@ -270,65 +281,69 @@ class ExpenseTrackerViewModel(private val repo: Repository) : ViewModel() {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
     /** نظرة عامة من استعلامات SQL مجمّعة للحساب المختار. */
-    val overview: StateFlow<OverviewData?> = _selectedAccountId.flatMapLatest { accountId ->
-        val today = LocalDate.now()
-        val weekFields = WeekFields.of(DayOfWeek.SATURDAY, 1)
-        val weekStart = today.with(weekFields.dayOfWeek(), 1)
-        val weekEnd = weekStart.plusDays(6)
-        combine(
-            repo.monthTotalsFlow(accountId, YearMonth.now().toString()),
-            repo.rangeTotalsFlow(accountId, weekStart.toString(), weekEnd.toString()),
-            repo.rangeTotalsFlow(accountId, today.toString(), today.toString()),
-            repo.dailyOutFlow(accountId, today.minusDays(6).toString()),
-            repo.categoryMonthFlow(accountId, YearMonth.now().toString())
-        ) { month, week, todayTotals, daily, cats ->
-            val byDate = daily.associate { it.date to it.outTotal }
-            val dayValues = (0..6).map { i ->
-                val d = today.minusDays((6 - i).toLong())
-                d to (byDate[d.toString()] ?: 0L)
-            }
-            val maxVal = dayValues.maxOfOrNull { it.second } ?: 0L
-            OverviewData(
-                monthOut = month.outTotal,
-                monthIn = month.inTotal,
-                count = month.count,
-                avg = if (today.dayOfMonth > 0) month.outTotal / today.dayOfMonth else 0L,
-                todayOut = todayTotals.outTotal,
-                weekOut = week.outTotal,
-                weekIn = week.inTotal,
-                weekStart = weekStart,
-                weekEnd = weekEnd,
-                weekBars = dayValues.map { (d, v) ->
-                    DayBar(d, v, if (maxVal > 0) v.toFloat() / maxVal.toFloat() else 0f)
-                },
-                ranked = cats.map { row ->
-                    CatSpend(
-                        row.category, row.total,
-                        if (month.outTotal > 0) (row.total * 100 / month.outTotal).toInt() else 0
-                    )
+    val overview: StateFlow<OverviewData?> = combine(_selectedAccountId, _today) { id, today -> id to today }
+        .flatMapLatest { (accountId, today) ->
+            val weekFields = WeekFields.of(DayOfWeek.SATURDAY, 1)
+            val weekStart = today.with(weekFields.dayOfWeek(), 1)
+            val weekEnd = weekStart.plusDays(6)
+            val monthPrefix = YearMonth.from(today).toString()
+            combine(
+                repo.monthTotalsFlow(accountId, monthPrefix),
+                repo.rangeTotalsFlow(accountId, weekStart.toString(), weekEnd.toString()),
+                repo.rangeTotalsFlow(accountId, today.toString(), today.toString()),
+                repo.dailyOutFlow(accountId, today.minusDays(6).toString()),
+                repo.categoryMonthFlow(accountId, monthPrefix)
+            ) { month, week, todayTotals, daily, cats ->
+                val byDate = daily.associate { it.date to it.outTotal }
+                val dayValues = (0..6).map { i ->
+                    val d = today.minusDays((6 - i).toLong())
+                    d to (byDate[d.toString()] ?: 0L)
                 }
-            )
+                val maxVal = dayValues.maxOfOrNull { it.second } ?: 0L
+                OverviewData(
+                    monthOut = month.outTotal,
+                    monthIn = month.inTotal,
+                    count = month.count,
+                    avg = if (today.dayOfMonth > 0) month.outTotal / today.dayOfMonth else 0L,
+                    todayOut = todayTotals.outTotal,
+                    weekOut = week.outTotal,
+                    weekIn = week.inTotal,
+                    weekStart = weekStart,
+                    weekEnd = weekEnd,
+                    weekBars = dayValues.map { (d, v) ->
+                        DayBar(d, v, if (maxVal > 0) v.toFloat() / maxVal.toFloat() else 0f)
+                    },
+                    ranked = cats.map { row ->
+                        CatSpend(
+                            row.category, row.total,
+                            if (month.outTotal > 0) (row.total * 100 / month.outTotal).toInt() else 0
+                        )
+                    }
+                )
+            }
         }
-    }
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     /** ملخص الشهر الحالي — مشتق من SQL، بيتبدل مع الحساب من غير سباق. */
-    val monthSummary: StateFlow<MonthSummary?> = _selectedAccountId.flatMapLatest { accountId ->
-        combine(
-            repo.monthTotalsFlow(accountId, YearMonth.now().toString()),
-            repo.categoryMonthFlow(accountId, YearMonth.now().toString())
-        ) { totals, cats ->
-            val top = cats.firstOrNull()
-            MonthSummary(
-                totalOut = totals.outTotal, totalIn = totals.inTotal,
-                net = totals.inTotal - totals.outTotal, count = totals.count,
-                topCategory = top?.category, topCategoryAmount = top?.total ?: 0L
-            )
-        }
-    }
-        .distinctUntilChanged()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    val monthSummary: StateFlow<MonthSummary?> =
+        combine(_selectedAccountId, _today) { id, today -> id to YearMonth.from(today).toString() }
+            .distinctUntilChanged()
+            .flatMapLatest { (accountId, monthPrefix) ->
+                combine(
+                    repo.monthTotalsFlow(accountId, monthPrefix),
+                    repo.categoryMonthFlow(accountId, monthPrefix)
+                ) { totals, cats ->
+                    val top = cats.firstOrNull()
+                    MonthSummary(
+                        totalOut = totals.outTotal, totalIn = totals.inTotal,
+                        net = totals.inTotal - totals.outTotal, count = totals.count,
+                        topCategory = top?.category, topCategoryAmount = top?.total ?: 0L
+                    )
+                }
+            }
+            .distinctUntilChanged()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     /** اقتراحات اشتراكات مشتقة بـ combine — من غير تحديث يدوي بعد كل تعديل. */
     val suggestions: StateFlow<List<SubscriptionSuggestion>> = _selectedAccountId.flatMapLatest { accountId ->
@@ -352,13 +367,12 @@ class ExpenseTrackerViewModel(private val repo: Repository) : ViewModel() {
      * بيتحسب من حركات الحساب المحملة أصلًا + سدادات الكشوفات.
      */
     val creditStatement: StateFlow<CreditStatementUi?> = combine(
-        accounts, _selectedAccountId, expenses, statementPayments
-    ) { accountList, selectedId, expenseList, payments ->
+        accounts, _selectedAccountId, expenses, statementPayments, _today
+    ) { accountList, selectedId, expenseList, payments, today ->
         val account = accountList.firstOrNull { it.id == selectedId }
         if (account == null || !account.isCredit) {
             null
         } else {
-            val today = LocalDate.now()
             val config = account.statementConfig
             val issued = StatementCycle.periodFor(
                 StatementCycle.issuedMonth(today, config), config
@@ -397,17 +411,17 @@ class ExpenseTrackerViewModel(private val repo: Repository) : ViewModel() {
     }
 
     /** توقّع الأقساط للشهر الجاي والـ 3 شهور الجايين. */
-    val installmentForecast: StateFlow<InstallmentForecast?> = creditInstallments
-        .map { list -> computeForecast(list) }
-        .distinctUntilChanged()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    val installmentForecast: StateFlow<InstallmentForecast?> =
+        combine(creditInstallments, _today) { list, today -> computeForecast(list, today) }
+            .distinctUntilChanged()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
-    private fun computeForecast(list: List<Installment>): InstallmentForecast? {
+    private fun computeForecast(list: List<Installment>, today: LocalDate): InstallmentForecast? {
         val active = list.filter { !it.isDone }
         if (active.isEmpty()) return null
-        val today = LocalDate.now()
-        val nextMonth = YearMonth.now().plusMonths(1)
-        val horizon3 = YearMonth.now().plusMonths(3).atEndOfMonth()
+        val ymNow = YearMonth.from(today)
+        val nextMonth = ymNow.plusMonths(1)
+        val horizon3 = ymNow.plusMonths(3).atEndOfMonth()
         var nextMonthAmount = 0L
         var next3Amount = 0L
         var nextItem: String? = null
@@ -439,14 +453,14 @@ class ExpenseTrackerViewModel(private val repo: Repository) : ViewModel() {
         combine(
             expenses,
             _searchQuery.debounce(200).distinctUntilChanged(),
-            _dirFilter, _periodFilter, _catFilter, _fromDate, _toDate
+            _dirFilter, _periodFilter, _catFilter, _fromDate, _toDate, _today
         ) { args ->
             @Suppress("UNCHECKED_CAST")
             val list = args[0] as List<Expense>
             computeFilteredMovements(
                 list,
                 args[1] as String, args[2] as String, args[3] as String, args[4] as String,
-                args[5] as LocalDate, args[6] as LocalDate
+                args[5] as LocalDate, args[6] as LocalDate, args[7] as LocalDate
             )
         }
             .flowOn(Dispatchers.Default)
@@ -667,6 +681,43 @@ class ExpenseTrackerViewModel(private val repo: Repository) : ViewModel() {
         viewModelScope.launch(Dispatchers.Default) {
             val ok = repo.importJson(json)
             withContext(Dispatchers.Main) { onDone(ok) }
+        }
+    }
+
+    val merchantRules: StateFlow<List<com.ahmed.expensetracker.data.MerchantRule>> = repo.merchantRules()
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val linkedDigits: StateFlow<List<com.ahmed.expensetracker.data.LinkedDigit>> = repo.linkedDigits()
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun transferBetweenAccounts(
+        from: Account,
+        to: Account,
+        amount: Long,
+        date: String = today(),
+        note: String = "",
+        onDone: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            repo.transferBetweenAccounts(from, to, amount, date, note)
+            onDone()
+        }
+    }
+
+    fun deleteMerchantRule(id: Long) {
+        viewModelScope.launch { repo.deleteMerchantRule(id) }
+    }
+
+    fun deleteLinkedDigit(last4: String) {
+        viewModelScope.launch { repo.deleteLinkedDigit(last4) }
+    }
+
+    fun exportCsv(accountId: Long? = null, onDone: (String) -> Unit) {
+        viewModelScope.launch(Dispatchers.Default) {
+            val csv = repo.exportCsv(accountId)
+            withContext(Dispatchers.Main) { onDone(csv) }
         }
     }
 

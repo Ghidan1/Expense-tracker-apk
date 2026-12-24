@@ -43,7 +43,7 @@ jobs:
         env:
           WALLETWISE_KEYSTORE_PATH: ${{ runner.temp }}/walletwise.keystore
           WALLETWISE_KEYSTORE_PASSWORD: ${{ secrets.WALLETWISE_KEYSTORE_PASSWORD }}
-        run: gradle assembleDebug assembleRelease --stacktrace
+        run: gradle assembleDebug --stacktrace
 
       - name: Verify APK
         run: |
@@ -76,15 +76,25 @@ jobs:
             WalletWise ${{ github.ref_name }} — تطبيق متابعة مصاريف وحسابات وأقساط، عربي وإنجليزي:
             WalletWise ${{ github.ref_name }} — expenses, accounts and installments tracker, Arabic & English:
 
-            الجديد في v2.8.1 — إصلاح زرار باك:
-            - باك أو إيماءة الرجوع مبقتش تقفل التطبيق على طول: بتقفل ورقة الإعدادات لو مفتوحة، ثم درج الحسابات، ثم بحث وتصفية الحركات لو مفتوحين، ثم ترجعك لتبويب نظرة عامة، وبس وانت في نظرة عامة ومفيش حاجة مفتوحة بتخرج من التطبيق
-            - الحوارات بتقفل بباك زي ما هي، وورقة الإعدادات ودورة كشف الكريديت وبحث الحركات من غير تغيير
-            - الخصوصية: بياناتك المالية والبنكية على موبايلك بس؛ الإنترنت للتحقق من التحديثات وتنزيلها فقط
+            الجديد في v2.9.0 — الخصوصية، البصمة، التحويل بين الحسابات، النسخ التلقائية، وإصلاحات أساسية:
+            - وضع الخصوصية: زر عين في الهيدر لإخفاء وإظهار الأرصدة والمبالغ بضغطة، مع خيار الإخفاء التلقائي عند الفتح
+            - قفل التطبيق بالبصمة أو رمز قفل الموبايل (اختياري من الإعدادات ← الأمان والخصوصية)
+            - تحويل بين حساباتي: تسجيل التحويل الداخلي بين حساباتك (مثل سداد الكريديت أو المحفظة) من غير ما يتحسب كمصروف مكرر
+            - إدارة النسخ الاحتياطية التلقائية المحلية من الإعدادات (استرجاع / مشاركة / إنشاء نسخة فورية) + تصدير CSV متوافق مع Excel
+            - إدارة قواعد التجار المتعلَّمة والأرقام المربوطة من الإعدادات
+            - تحديث ويدجت الشاشة الرئيسية بزر "+ إضافة" سريع
+            - دعم الأرقام العربية الهندية (٠١٢٣٤٥٦٧٨٩) في تحليل رسايل البنوك وإدخال المبالغ
+            - إصلاحات: ضمان استكمال تنبيهات كشف الكريديت في الخلفية بـ goAsync، عدم تفويت تنبيهات الأقساط بنافذة 0-2 يوم، تحديث التاريخ تلقائيًا عند فتح التطبيق، وتوافق الويدجت مع أندرويد 12+
 
-            What's new in v2.8.1 — back button fix:
-            - Back / the back gesture no longer closes the app outright: it closes the settings sheet if open, then the accounts drawer, then movements search & filters if expanded, then returns to the Overview tab, and only exits from Overview with nothing open
-            - Dialogs still close with back as before; settings sheet, credit statement cycle and movements search unchanged
-            - Privacy: financial and bank data stays on your phone; internet is only for checking and downloading updates
+            What's new in v2.9.0 — Privacy, Biometric Lock, Transfers, Local Backups & Core Fixes:
+            - Privacy mode: eye toggle in the header to mask/unmask all amounts, plus hide-on-launch option
+            - Optional biometric / screen lock under Settings → Security & Privacy
+            - Internal transfers between accounts without double-counting in spending analytics
+            - Automatic local backups manager (restore, share, back up now) + Excel-compatible CSV export
+            - Learned merchant rules & linked digits manager in Settings
+            - Redesigned home-screen widget with a quick "+ Add" button
+            - Arabic-Indic numeral (٠-٩) support in bank SMS parsing and amount input
+            - Reliability fixes: goAsync() for background statement reminders, 0-2 day deduped installment reminder window, live date refresh on resume, Android 12+ widget export, and hardened auto-updater
 
             مهم مرة واحدة عند الترقية من v2.5.0 أو أقدم: صدّر نسخة احتياطية JSON من التطبيق الحالي أولًا، ثم احذف النسخة القديمة، ثبّت WalletWise.apk، واستورد النسخة الاحتياطية. بعد كده التحديثات هتتثبت فوق بعضها وبياناتك محفوظة.
             One-time upgrade from v2.5.0 or older: export a JSON backup first, uninstall the old version, install WalletWise.apk, then import the backup. Future updates will install over the top preserving data.

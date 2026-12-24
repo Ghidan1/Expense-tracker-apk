@@ -7,22 +7,28 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
+import androidx.glance.action.ActionParameters
+import androidx.glance.action.actionParametersOf
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
+import androidx.glance.appwidget.background
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
-import androidx.glance.appwidget.background
 import androidx.glance.layout.Alignment
+import androidx.glance.layout.Box
 import androidx.glance.layout.Column
+import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
+import androidx.glance.layout.size
+import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextAlign
@@ -31,17 +37,18 @@ import androidx.glance.unit.ColorProvider
 import com.ahmed.expensetracker.LocaleHelper
 import com.ahmed.expensetracker.MainActivity
 import com.ahmed.expensetracker.R
-import com.ahmed.expensetracker.displayAccountName
 import com.ahmed.expensetracker.data.AppDatabase
-import com.ahmed.expensetracker.ui.egp
+import com.ahmed.expensetracker.displayAccountName
+import com.ahmed.expensetracker.egp
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+
+private val OpenAddParam = ActionParameters.Key<String>("open_add")
 
 /**
  * Home-screen widget: first debit account's remaining balance, first credit
  * account's spent total (spent only — never a balance/remaining for credit),
- * and the next installment due. Deleted accounts degrade gracefully to a
- * placeholder. Tap opens the app.
+ * the next installment due, and a quick '+' button to log a new movement directly.
  */
 class ExpenseWidget : GlanceAppWidget() {
 
@@ -58,6 +65,7 @@ class ExpenseWidget : GlanceAppWidget() {
         val cibLine: String,
         val creditLine: String,
         val installmentLine: String,
+        val addLabel: String,
     )
 
     private suspend fun loadState(rawContext: Context): WidgetState {
@@ -115,41 +123,70 @@ class ExpenseWidget : GlanceAppWidget() {
                 )
             }
 
-            WidgetState(debitLine, creditLine, installmentLine)
+            WidgetState(
+                cibLine = debitLine,
+                creditLine = creditLine,
+                installmentLine = installmentLine,
+                addLabel = context.getString(R.string.widget_add_short),
+            )
         }.getOrElse {
             WidgetState(
                 cibLine = context.getString(R.string.widget_open_accounts),
                 creditLine = "WalletWise",
                 installmentLine = context.getString(R.string.widget_open_installments),
+                addLabel = context.getString(R.string.widget_add_short),
             )
         }
     }
 
     @Composable
     private fun WidgetContent(state: WidgetState) {
-        // Glance 1.1 has no layout-direction composition local; labels are
-        // localized and Start alignment follows the widget host direction.
+        val quickAddAction = actionStartActivity<MainActivity>(
+            actionParametersOf(OpenAddParam to "true")
+        )
         Column(
             modifier = GlanceModifier
                 .fillMaxSize()
                 .background(Color(0xFF0D120E), Color(0xFF0D120E))
-                .cornerRadius(20.dp)
+                .cornerRadius(22.dp)
                 .clickable(actionStartActivity<MainActivity>())
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.Vertical.CenterVertically,
             horizontalAlignment = Alignment.Horizontal.Start,
         ) {
-            Text(
-                text = "WalletWise",
-                style = TextStyle(
-                    color = ColorProvider(Color(0xFF2ECC8F)),
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Start,
-                ),
+            Row(
                 modifier = GlanceModifier.fillMaxWidth(),
-            )
-            Spacer(modifier = GlanceModifier.height(6.dp))
+                verticalAlignment = Alignment.Vertical.CenterVertically,
+            ) {
+                Text(
+                    text = "WalletWise",
+                    style = TextStyle(
+                        color = ColorProvider(Color(0xFF2ECC8F)),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Start,
+                    ),
+                    modifier = GlanceModifier.defaultWeight(),
+                )
+                Box(
+                    modifier = GlanceModifier
+                        .background(Color(0xFF2ECC8F), Color(0xFF2ECC8F))
+                        .cornerRadius(16.dp)
+                        .clickable(quickAddAction)
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "+ ${state.addLabel}",
+                        style = TextStyle(
+                            color = ColorProvider(Color(0xFF06281C)),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                    )
+                }
+            }
+            Spacer(modifier = GlanceModifier.height(8.dp))
             Text(
                 text = state.cibLine,
                 style = TextStyle(
@@ -172,17 +209,25 @@ class ExpenseWidget : GlanceAppWidget() {
                 modifier = GlanceModifier.fillMaxWidth(),
                 maxLines = 1,
             )
-            Spacer(modifier = GlanceModifier.height(4.dp))
-            Text(
-                text = state.installmentLine,
-                style = TextStyle(
-                    color = ColorProvider(Color(0xFFB9C6BC)),
-                    fontSize = 13.sp,
-                    textAlign = TextAlign.Start,
-                ),
-                modifier = GlanceModifier.fillMaxWidth(),
-                maxLines = 2,
-            )
+            Spacer(modifier = GlanceModifier.height(8.dp))
+            Box(
+                modifier = GlanceModifier
+                    .fillMaxWidth()
+                    .background(Color(0xFF171E19), Color(0xFF171E19))
+                    .cornerRadius(12.dp)
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+            ) {
+                Text(
+                    text = state.installmentLine,
+                    style = TextStyle(
+                        color = ColorProvider(Color(0xFFB9C6BC)),
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Start,
+                    ),
+                    modifier = GlanceModifier.fillMaxWidth(),
+                    maxLines = 2,
+                )
+            }
         }
     }
 }
