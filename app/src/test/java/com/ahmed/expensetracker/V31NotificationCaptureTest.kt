@@ -29,6 +29,20 @@ class V31NotificationCaptureTest {
     }
 
     @Test
+    fun capturesCibIpnInwardAccountWithMultipleAsterisks() {
+        val cibSms = "Kindly note your account ********5037 was credited with IPN Inward with amount EGP 10.00 on 24-12-2026 at 18:18 from AHMED GHIDAN with reference ae069726 For more information, please contact 19666."
+        val parsed = BankNotificationListener.extractBankNotification(cibSms)
+        assertNotNull(parsed)
+        assertEquals("5037", parsed!!.last4)
+        assertEquals(1_000L, parsed.amount)
+        assertEquals("in", parsed.direction)
+        assertEquals("2026-12-24", parsed.date)
+        assertEquals("18:18", parsed.time)
+        assertEquals("ae069726", parsed.reference)
+        assertEquals("AHMED GHIDAN", parsed.merchant)
+    }
+
+    @Test
     fun deduplicatesTitleWhenBodyAlreadyContainsIt() {
         assertEquals(
             "CIB: EGP 100.00 charged",

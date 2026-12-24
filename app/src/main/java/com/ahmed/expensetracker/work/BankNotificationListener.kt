@@ -188,7 +188,9 @@ class BankNotificationListener : NotificationListenerService() {
                 ) return@runCatching
 
                 ensureChannel(localized)
-                val notifId = NOTIF_ID_BASE + ((parsed.amount xor parsed.merchant.hashCode().toLong()).toInt() and 0x7FFF)
+                val notifId = NOTIF_ID_BASE + (
+                    ("${parsed.last4}|${parsed.direction}|${parsed.amount}|${parsed.merchant}|${parsed.reference}").hashCode() and 0x7FFF
+                    )
                 val signPrefix = if (parsed.direction == "in") "+" else "−"
                 val contentText = "$signPrefix${egp(parsed.amount)} · ${parsed.merchant} · $accountName"
 

@@ -76,15 +76,15 @@ jobs:
             WalletWise ${{ github.ref_name }} — تطبيق متابعة مصاريف وحسابات وأقساط، عربي وإنجليزي:
             WalletWise ${{ github.ref_name }} — expenses, accounts and installments tracker, Arabic & English:
 
-            الجديد في v3.1.1 — واجهة أسرع وأهدأ + إصلاح اختفاء إشعارات البنوك:
-            - إزالة الـ Flash Cards (الـ Pager) لحل اللاج: تبديل فوري بين الحسابات من زر الحساب فوق (ورقة سفلية ناعمة)
-            - كارت الرصيد بقى بلون Surface هادي مع برواز رفيع 1dp عشان يتناسق بشياكة مع كل الـ 8 سمات (فاتح وداكن)
-            - إصلاح الالتقاط التلقائي لإشعارات البنوك: أي إشعار بنك بيتلقط بيتحفظ فورًا في الوارد "محتاج تصنيف" عشان ما يختفيش أبدًا، والضغط على الإشعار نفسه بيفتحلك "إضافة من رسالة" جاهز بنص الرسالة، مع استمرار زر "حفظ ✓" السريع
+            الجديد في v3.1.2 — إصلاح التقاط رسايل CIB IPN Inward الواردة:
+            - دعم صيغة رسايل CIB الإنجليزية "account ********5037" (أكتر من نجمة + كلمة account) في الالتقاط التلقائي وإضافة من رسالة
+            - تنظيف اسم المرسِل في رسايل التحويل الوارد (شيل "with reference...")
+            - ضمان عدم استبدال إشعار السحب بإشعار الإيداع لما يحصل تحويل بين حسابين في نفس اللحظة
 
-            What's new in v3.1.1 — Smoother Calm UI + Bank Notification Capture Fix:
-            - Replaced horizontal Flash Cards pager with an instant, lag-free Account Selector pill + Bottom Sheet
-            - Calm neutral surface Balance Card with a subtle 1dp border that looks crisp across all 8 themes (light & dark)
-            - Fixed auto-captured bank notifications vanishing: captured alerts are now persisted immediately to Pending Inbox, tapping the notification opens Smart SMS pre-filled with the message, and 1-tap "Save ✓" / "Dismiss" clean up automatically
+            What's new in v3.1.2 — Fix CIB IPN Inward SMS capture:
+            - Support English "account ********5037" (multiple mask asterisks + "account" keyword) in SMS parser & auto-capture
+            - Trim trailing "with reference..." from incoming transfer sender names
+            - Ensure paired outward/inward transfer notifications use distinct notification IDs per account & direction
 
             مهم مرة واحدة عند الترقية من v2.5.0 أو أقدم: صدّر نسخة احتياطية JSON من التطبيق الحالي أولًا، ثم احذف النسخة القديمة، ثبّت WalletWise.apk، واستورد النسخة الاحتياطية. بعد كده التحديثات هتتثبت فوق بعضها وبياناتك محفوظة.
             One-time upgrade from v2.5.0 or older: export a JSON backup first, uninstall the old version, install WalletWise.apk, then import the backup. Future updates will install over the top preserving data.

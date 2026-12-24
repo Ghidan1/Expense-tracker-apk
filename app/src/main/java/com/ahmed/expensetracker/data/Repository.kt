@@ -96,7 +96,10 @@ object SmsParser {
     // كل الأنماط مترجمة مرة واحدة — مش مع كل رسالة.
     private val inwardRegex = Regex("IPN\\s*Inward|Inward|تحويل وارد|تم استلام|وصل.*تحويل|credited|received|استلمت", RegexOption.IGNORE_CASE)
     private val outwardRegex = Regex("IPN\\s*Outward|Outward|تم خصم|تم سحب|charged|withdraw|debit|خصم", RegexOption.IGNORE_CASE)
-    private val cardRegex = Regex("""(?:ending with#?|ending|رقم|المنتهي(?:ة)? بـ|حساب(?:كم|ك)?|بطاقة[^0-9]{0,20}?|card[^0-9]{0,10}?)\s*[*•xX]?(\d{4})""")
+    private val cardRegex = Regex(
+        """(?:ending with#?|ending|رقم|المنتهي(?:ة)? بـ|حساب(?:كم|ك)?|بطاقة[^0-9]{0,20}?|(?:account|card)[^0-9]{0,10}?)\s*[*•xX#]*(\d{4})""",
+        RegexOption.IGNORE_CASE
+    )
     private val amountBeforeRegex = Regex("""(?:EGP|LE|ج\.?م\.?|جنيه|مبلغ)\s*([\d,]+(?:\.\d{1,2})?)""")
     private val amountAfterRegex = Regex("""([\d,]+(?:\.\d{1,2})?)\s*(?:EGP|LE|ج\.?م\.?|جنيه)""")
     private val timeRegex = Regex("""(?:at|الساعة|في)\s*(\d{1,2}:\d{2})""")
@@ -107,7 +110,7 @@ object SmsParser {
     private val merchantTransferRegex = Regex("""من\s+(?:حسابك\s+)?(?:إلى|الى)\s+(.+?)\s+(?:يوم|بتاريخ|$)""")
     private val merchantToFromRegex = Regex("""(?:to|from)\s+([A-Z][A-Za-z0-9 &\-\.]{2,40})""", RegexOption.IGNORE_CASE)
     private val merchantIpnRegex = Regex("""(?:IPN (?:Inward|Outward)[^\n]{0,80}?)([A-Z][A-Z0-9 \-]{3,30})""")
-    private val merchantTailRegex = Regex("""\s+on\s+|\s+يوم\s+|\s+بتاريخ\s+""")
+    private val merchantTailRegex = Regex("""\s+on\s+|\s+with\s+ref|\s+for\s+more|\s+يوم\s+|\s+بتاريخ\s+""", RegexOption.IGNORE_CASE)
     private val slashDateRegex = Regex("""(\d{1,2})/(\d{1,2})/(\d{2,4})""")
     private val dashDateRegex = Regex("""(\d{1,2})-(\d{1,2})-(\d{2,4})""")
     private val isoDateRegex = Regex("""(\d{4})-(\d{2})-(\d{2})""")
