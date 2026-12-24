@@ -579,6 +579,11 @@ class Repository(private val dao: ExpenseDao) {
         }
 
         val createdIds = dao.applySmartSave(newAccounts, permanentLinks, drafts, pending)
+        for (draft in drafts) {
+            if (draft.expense.rawSms.isNotBlank()) {
+                dao.deletePendingByRawSms(draft.expense.rawSms)
+            }
+        }
         SmartSaveOutcome(
             saved = drafts.size,
             pendingSaved = pending.size,

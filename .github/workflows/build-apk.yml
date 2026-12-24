@@ -76,19 +76,15 @@ jobs:
             WalletWise ${{ github.ref_name }} — تطبيق متابعة مصاريف وحسابات وأقساط، عربي وإنجليزي:
             WalletWise ${{ github.ref_name }} — expenses, accounts and installments tracker, Arabic & English:
 
-            الجديد في v3.1.0 — واجهة Flash Cards بسيطة وهادية + الالتقاط التلقائي لإشعارات البنوك:
-            - إزالة الدرج الجانبي وشريط الحبوب المزدحم: هيدر بسيط جدًا (WalletWise + العين + الإعدادات)
-            - بطاقات Flash Cards قابلة للسحب يمين وشمال لكل حساب (أخضر/سمة للحساب الجاري، عنبري داكن للكريديت) مع زر ⋮ للتعديل وكارت "+ إضافة حساب" في الآخر
-            - تحت كل كارت بتظهر دنيته هو بس: آخر الحركات (مع "عرض الكل")، وللكريديت الأقساط النشطة والكشف المستحق
-            - 3 تبويبات بس تحت: حساباتي · التحليل (الرسم الدائري والميزانيات) · الأهداف (صافي الكل وأهداف الادخار وليّا وعليّا)
-            - التقاط إشعارات البنوك تلقائيًا (اختياري من الإعدادات ← الأمان والخصوصية): يلتقط إشعارات البنوك ورسايل SMS محليًا 100% للحفظ بضغطة واحدة (حفظ ✓ / تجاهل)
+            الجديد في v3.1.1 — واجهة أسرع وأهدأ + إصلاح اختفاء إشعارات البنوك:
+            - إزالة الـ Flash Cards (الـ Pager) لحل اللاج: تبديل فوري بين الحسابات من زر الحساب فوق (ورقة سفلية ناعمة)
+            - كارت الرصيد بقى بلون Surface هادي مع برواز رفيع 1dp عشان يتناسق بشياكة مع كل الـ 8 سمات (فاتح وداكن)
+            - إصلاح الالتقاط التلقائي لإشعارات البنوك: أي إشعار بنك بيتلقط بيتحفظ فورًا في الوارد "محتاج تصنيف" عشان ما يختفيش أبدًا، والضغط على الإشعار نفسه بيفتحلك "إضافة من رسالة" جاهز بنص الرسالة، مع استمرار زر "حفظ ✓" السريع
 
-            What's new in v3.1.0 — Minimal Flash Cards UI + Auto Bank Notification Capture:
-            - Removed the side drawer and redundant account pills for a calm, uncluttered 1-row header
-            - Swipeable Account Flash Cards (HorizontalPager) with distinct styling for debit vs credit cards, per-card ⋮ menu, page dots, and an "+ Add account" card
-            - Focused per-card view: recent movements ("See all") plus active installments & due statement for credit cards
-            - Simplified 3-tab Bottom Bar: Accounts · Insights · Goals
-            - Optional Auto-capture bank notifications under Settings → Security & Privacy: locally detects bank SMS & app notifications for 1-tap saving (Save ✓ / Dismiss)
+            What's new in v3.1.1 — Smoother Calm UI + Bank Notification Capture Fix:
+            - Replaced horizontal Flash Cards pager with an instant, lag-free Account Selector pill + Bottom Sheet
+            - Calm neutral surface Balance Card with a subtle 1dp border that looks crisp across all 8 themes (light & dark)
+            - Fixed auto-captured bank notifications vanishing: captured alerts are now persisted immediately to Pending Inbox, tapping the notification opens Smart SMS pre-filled with the message, and 1-tap "Save ✓" / "Dismiss" clean up automatically
 
             مهم مرة واحدة عند الترقية من v2.5.0 أو أقدم: صدّر نسخة احتياطية JSON من التطبيق الحالي أولًا، ثم احذف النسخة القديمة، ثبّت WalletWise.apk، واستورد النسخة الاحتياطية. بعد كده التحديثات هتتثبت فوق بعضها وبياناتك محفوظة.
             One-time upgrade from v2.5.0 or older: export a JSON backup first, uninstall the old version, install WalletWise.apk, then import the backup. Future updates will install over the top preserving data.

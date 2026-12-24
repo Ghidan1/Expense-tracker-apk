@@ -243,6 +243,7 @@ fun ExpenseTrackerApp(
     var autoNotifCapture by remember {
         mutableStateOf(com.ahmed.expensetracker.work.BankNotificationListener.isEnabled(context))
     }
+    var showAccountPicker by remember { mutableStateOf(false) }
     var fabExpanded by remember { mutableStateOf(false) }
     val transferDoneMsg = stringResource(R.string.transfer_done)
     val csvShareTitle = stringResource(R.string.export_csv_share_title)
@@ -393,20 +394,18 @@ fun ExpenseTrackerApp(
             ) { padding ->
                 Box(Modifier.fillMaxSize().padding(padding)) {
                 Column(Modifier.fillMaxSize()) {
-                    // ---------- هيدر هادي وبسيط جدًا: WalletWise + العين + الإعدادات (v3.1.0) ----------
+                    // ---------- هيدر هادي وبسيط: زر اختيار الحساب + العين + الإعدادات (v3.1.1) ----------
                     Row(
                         Modifier.fillMaxWidth()
                             .background(MaterialTheme.colorScheme.background)
-                            .padding(horizontal = 18.dp, vertical = 10.dp),
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            "WalletWise",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 21.sp,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.weight(1f)
+                        AccountSelectorPill(
+                            account = selected,
+                            onClick = { showAccountPicker = true }
                         )
+                        Spacer(Modifier.weight(1f))
                         IconButton(onClick = { PrivacyState.hideAmounts = !PrivacyState.hideAmounts }) {
                             Icon(
                                 imageVector = if (PrivacyState.hideAmounts) Icons.Default.VisibilityOff
@@ -439,28 +438,20 @@ fun ExpenseTrackerApp(
                                 }
                             }
                         } else when (effectiveTab) {
-                            // 1) حساباتي: Flash Cards القابلة للسحب + دنيا الكارت المختار بس
+                            // 1) حساباتي: كارت الرصيد الهادي + آخر الحركات (بدون لاج)
                             HomeTab.OVERVIEW -> LazyColumn(
                                 modifier = Modifier.fillMaxSize(),
                                 contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 96.dp)
                             ) {
-                                item(key = "flash-deck") {
-                                    AccountFlashCardsDeck(
-                                        accounts = accounts,
-                                        selectedId = selectedId,
-                                        totals = totals,
+                                item(key = "calm-balance") {
+                                    val accTotals = totals[acc.id] ?: AccountTotals(0L, 0L)
+                                    CalmBalanceCard(
+                                        acc = acc,
+                                        totals = accTotals,
                                         monthIn = overview?.monthIn ?: 0L,
                                         monthOut = overview?.monthOut ?: 0L,
-                                        creditStatement = creditStatement,
-                                        dark = dark,
-                                        onSelectAccount = { vm.selectAccountKeepingTab(it) },
-                                        onAddAccount = { showAddAccount = true },
-                                        onEditBalance = {
-                                            vm.selectAccountKeepingTab(it.id)
-                                            showBalance = true
-                                        },
-                                        onEditAccount = { editingAccount = it },
-                                        onDeleteAccount = { deletingAccount = it }
+                                        creditStatement = if (acc.isCredit) creditStatement else null,
+                                        onEditBalance = { showBalance = true }
                                     )
                                 }
                                 if (pendingCount > 0) {
@@ -817,6 +808,30 @@ fun ExpenseTrackerApp(
             }
             if (showBalance && selected != null && !selected.isCredit) {
                 BalanceDialog(account = selected, vm = vm) { showBalance = false }
+            }
+            if (showAccountPicker) {
+                AccountPickerSheet(
+                    accounts = accounts,
+                    selectedId = selectedId,
+                    totals = totals,
+                    onDismiss = { showAccountPicker = false },
+                    onSelect = { picked ->
+                        showAccountPicker = false
+                        vm.selectAccountKeepingTab(picked.id)
+                    },
+                    onAddAccount = {
+                        showAccountPicker = false
+                        showAddAccount = true
+                    },
+                    onEditAccount = { acc ->
+                        showAccountPicker = false
+                        editingAccount = acc
+                    },
+                    onDeleteAccount = { acc ->
+                        showAccountPicker = false
+                        deletingAccount = acc
+                    }
+                )
             }
             if (showSettings) {
                 SettingsSheet(

@@ -158,6 +158,25 @@ class BankNotificationListener : NotificationListenerService() {
 
                 val category = if (parsed.direction == "in") repo.guessIncomeCategory(parsed.merchant)
                 else repo.guessCategory(parsed.merchant, learned)
+                // حفظ فوري في الوارد عشان لو المستخدم فتح التطبيق من الأيقونة يلاقيها وما تختفيش أبدًا
+                if (dao.countPendingByRawSms(rawText) == 0) {
+                    dao.insertPending(
+                        listOf(
+                            PendingTransaction(
+                                last4 = parsed.last4,
+                                amount = parsed.amount,
+                                direction = parsed.direction,
+                                category = category,
+                                note = parsed.merchant,
+                                date = parsed.date,
+                                time = parsed.time,
+                                reference = parsed.reference,
+                                rawSms = rawText,
+                                createdAt = System.currentTimeMillis()
+                            )
+                        )
+                    )
+                }
                 val accountName = accountId?.let { id ->
                     accounts.firstOrNull { it.id == id }?.let { "${displayAccountName(it.name)} ${it.last4}" }
                 } ?: "•••• ${parsed.last4}"
@@ -190,11 +209,14 @@ class BankNotificationListener : NotificationListenerService() {
                 val dismissIntent = Intent(localized, BankNotifActionReceiver::class.java).apply {
                     action = ACTION_DISMISS
                     putExtra(EXTRA_NOTIF_ID, notifId)
+                    putExtra(EXTRA_RAW, rawText)
                 }
                 val openIntent = PendingIntent.getActivity(
                     localized, notifId,
                     Intent(localized, MainActivity::class.java).apply {
                         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        putExtra(EXTRA_RAW, rawText)
+                        putExtra(EXTRA_NOTIF_ID, notifId)
                     },
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
@@ -248,15 +270,21 @@ class BankNotifActionReceiver : BroadcastReceiver() {
         if (notifId > 0) {
             NotificationManagerCompat.from(appContext).cancel(notifId)
         }
-        if (action != BankNotificationListener.ACTION_SAVE) return
+        if (action != BankNotificationListener.ACTION_SAVE &&
+            action != BankNotificationListener.ACTION_DISMISS
+        ) return
 
         val pendingResult = goAsync()
+        val raw = intent.getStringExtra(BankNotificationListener.EXTRA_RAW).orEmpty()
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 runCatching {
                     val dao = AppDatabase.get(appContext).dao()
+                    if (action == BankNotificationListener.ACTION_DISMISS) {
+                        if (raw.isNotBlank()) dao.deletePendingByRawSms(raw)
+                        return@runCatching
+                    }
                     val accountId = intent.getLongExtra(BankNotificationListener.EXTRA_ACCOUNT_ID, -1L)
-                    val last4 = intent.getStringExtra(BankNotificationListener.EXTRA_LAST4).orEmpty()
                     val amount = intent.getLongExtra(BankNotificationListener.EXTRA_AMOUNT, 0L)
                     val direction = intent.getStringExtra(BankNotificationListener.EXTRA_DIRECTION) ?: "out"
                     val category = intent.getStringExtra(BankNotificationListener.EXTRA_CATEGORY) ?: "أخرى"
@@ -264,7 +292,6 @@ class BankNotifActionReceiver : BroadcastReceiver() {
                     val date = intent.getStringExtra(BankNotificationListener.EXTRA_DATE).orEmpty()
                     val time = intent.getStringExtra(BankNotificationListener.EXTRA_TIME).orEmpty()
                     val ref = intent.getStringExtra(BankNotificationListener.EXTRA_REF).orEmpty()
-                    val raw = intent.getStringExtra(BankNotificationListener.EXTRA_RAW).orEmpty()
                     if (amount <= 0L) return@runCatching
 
                     if (accountId > 0L) {
@@ -285,23 +312,7 @@ class BankNotifActionReceiver : BroadcastReceiver() {
                                 )
                             )
                         }
-                    } else {
-                        dao.insertPending(
-                            listOf(
-                                PendingTransaction(
-                                    last4 = last4,
-                                    amount = amount,
-                                    direction = direction,
-                                    category = category,
-                                    note = merchant,
-                                    date = date,
-                                    time = time,
-                                    reference = ref,
-                                    rawSms = raw,
-                                    createdAt = System.currentTimeMillis()
-                                )
-                            )
-                        )
+                        if (raw.isNotBlank()) dao.deletePendingByRawSms(raw)
                     }
                     ExpenseWidgetUpdater.updateAll(appContext)
                 }

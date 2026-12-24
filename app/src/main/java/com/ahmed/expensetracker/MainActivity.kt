@@ -213,8 +213,11 @@ class MainActivity : FragmentActivity() {
         sharedTextOf(intent)?.let { sharedText.value = it }
     }
 
-    /** نص مشارك من تطبيق الرسايل (ACTION_SEND) — بيفتح "إضافة من رسالة" جاهز. */
+    /** نص مشارك من تطبيق الرسايل (ACTION_SEND) أو إشعار بنك مُلتقط — بيفتح "إضافة من رسالة" جاهز. */
     private fun sharedTextOf(intent: Intent?): String? {
+        val captured = intent?.getStringExtra(com.ahmed.expensetracker.work.BankNotificationListener.EXTRA_RAW)
+            ?.takeIf { it.isNotBlank() }
+        if (captured != null) return captured
         if (intent?.action != Intent.ACTION_SEND) return null
         if (intent.type?.startsWith("text/") != true) return null
         return intent.getStringExtra(Intent.EXTRA_TEXT)?.takeIf { it.isNotBlank() }

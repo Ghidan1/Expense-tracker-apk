@@ -419,6 +419,12 @@ interface ExpenseDao {
     @Query("DELETE FROM pending_transactions WHERE id IN (:ids)")
     suspend fun deletePendingByIds(ids: List<Long>)
 
+    @Query("SELECT COUNT(*) FROM pending_transactions WHERE rawSms = :rawSms")
+    suspend fun countPendingByRawSms(rawSms: String): Int
+
+    @Query("DELETE FROM pending_transactions WHERE rawSms = :rawSms")
+    suspend fun deletePendingByRawSms(rawSms: String)
+
     @Query("DELETE FROM pending_transactions")
     suspend fun deleteAllPending()
 
