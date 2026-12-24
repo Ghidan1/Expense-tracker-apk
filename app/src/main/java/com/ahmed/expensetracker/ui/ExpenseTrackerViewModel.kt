@@ -495,6 +495,13 @@ class ExpenseTrackerViewModel(private val repo: Repository) : ViewModel() {
         clearFilters()
     }
 
+    /** تبديل الحساب عند سحب Flash Card من غير تغيير التبويب الحالي. */
+    fun selectAccountKeepingTab(id: Long) {
+        if (_selectedAccountId.value == id) return
+        _selectedAccountId.value = id
+        clearFilters()
+    }
+
     // ---------- إدارة الحسابات ----------
 
     fun addAccount(

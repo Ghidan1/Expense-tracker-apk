@@ -424,4 +424,21 @@
     <string name="debt_settle_button">Settled ✓</string>
     <string name="debt_settled_badge">Settled</string>
     <string name="debt_record_in_account">Also record in %1$s</string>
+    <!-- v3.1.0: Minimal Flash Cards & Auto Bank Notification Capture -->
+    <string name="tab_my_accounts">Accounts</string>
+    <string name="tab_insights">Insights</string>
+    <string name="recent_movements">Recent movements</string>
+    <string name="see_all">See all</string>
+    <string name="active_installments_pill">Active installments · %1$d · %2$s/mo</string>
+    <string name="add_account_card_title">Add new account</string>
+    <string name="add_account_card_sub">Bank account, credit card, or wallet</string>
+    <string name="card_month_line">+%1$s in · −%2$s out</string>
+    <string name="auto_notif_title">Auto-capture bank notifications</string>
+    <string name="auto_notif_desc">Locally detects bank SMS &amp; app alerts for 1-tap saving (no internet)</string>
+    <string name="auto_notif_grant_permission">Tap to grant Notification Access</string>
+    <string name="auto_notif_captured_title">Bank notification captured</string>
+    <string name="auto_notif_save">Save ✓</string>
+    <string name="auto_notif_dismiss">Dismiss</string>
+    <string name="auto_notif_channel_name">Auto-captured bank alerts</string>
+    <string name="auto_notif_channel_desc">Local 1-tap save prompt when a bank SMS or notification arrives</string>
 </resources>

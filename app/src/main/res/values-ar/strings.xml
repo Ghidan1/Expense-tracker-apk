@@ -445,4 +445,21 @@
     <string name="debt_settle_button">اتسدد ✓</string>
     <string name="debt_settled_badge">اتسدد</string>
     <string name="debt_record_in_account">سجّلها كمان في %1$s</string>
+    <!-- v3.1.0: واجهة Flash Cards البسيطة + الالتقاط التلقائي لإشعارات البنوك -->
+    <string name="tab_my_accounts">حساباتي</string>
+    <string name="tab_insights">التحليل</string>
+    <string name="recent_movements">آخر الحركات</string>
+    <string name="see_all">عرض الكل</string>
+    <string name="active_installments_pill">الأقساط النشطة · %1$d قسط · %2$s/شهر</string>
+    <string name="add_account_card_title">إضافة حساب جديد</string>
+    <string name="add_account_card_sub">حساب بنكي، كريديت كارد، أو محفظة</string>
+    <string name="card_month_line">+%1$s دخل · −%2$s صرف</string>
+    <string name="auto_notif_title">التقاط إشعارات البنوك تلقائيًا</string>
+    <string name="auto_notif_desc">يلتقط رسايل وإشعارات البنوك محليًا للحفظ بضغطة واحدة (بدون إنترنت)</string>
+    <string name="auto_notif_grant_permission">دوس لتفعيل صلاحية قراءة الإشعارات</string>
+    <string name="auto_notif_captured_title">تم التقاط إشعار بنك تلقائيًا</string>
+    <string name="auto_notif_save">حفظ ✓</string>
+    <string name="auto_notif_dismiss">تجاهل</string>
+    <string name="auto_notif_channel_name">التقاط إشعارات البنوك</string>
+    <string name="auto_notif_channel_desc">إشعار محلي للحفظ بضغطة واحدة أول ما توصل رسالة أو إشعار بنك</string>
 </resources>

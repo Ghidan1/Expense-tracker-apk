@@ -76,23 +76,19 @@ jobs:
             WalletWise ${{ github.ref_name }} — تطبيق متابعة مصاريف وحسابات وأقساط، عربي وإنجليزي:
             WalletWise ${{ github.ref_name }} — expenses, accounts and installments tracker, Arabic & English:
 
-            الجديد في v3.0.0 — تصميم جديد كليًا + صافي كل الحسابات + أهداف الادخار + ليّا وعليّا:
-            - شريط تنقل سفلي (Bottom Nav) + زر "+" عائم سريع (إضافة حركة / من رسالة / تحويل بين حساباتي) لتجربة استخدام أريح بإيد واحدة
-            - شريط تبديل سريع بين الحسابات فوق (الكل · CIB · Noon · NBE) من غير فتح القائمة الجانبية كل مرة
-            - كارت رصيد رئيسي (Hero Card) بتدرّج لون السمة المختارة مع ملخص الدخل والصرف
-            - رسم دائري تفاعلي (Donut Chart) لتوزيع مصاريف الشهر مع أيقونات وألوان لكل تصنيف (دوس على أي تصنيف لفتح حركاته)
-            - وضع "الكل" لعرض صافي رصيدك في كل الحسابات والمحافظ مقابل الكريديت
-            - تبويب "الأهداف": أهداف الادخار بشريط تقدم وإضافة دفعات + متابعة "ليّا وعليّا" (الديون والسلف) مع زر "اتسدد ✓"
-            - كل مميزات v2.9.0 (وضع الخصوصية، قفل البصمة، التحويل الداخلي، النسخ الاحتياطية التلقائية، تصدير CSV، وإدارة قواعد التجار)
+            الجديد في v3.1.0 — واجهة Flash Cards بسيطة وهادية + الالتقاط التلقائي لإشعارات البنوك:
+            - إزالة الدرج الجانبي وشريط الحبوب المزدحم: هيدر بسيط جدًا (WalletWise + العين + الإعدادات)
+            - بطاقات Flash Cards قابلة للسحب يمين وشمال لكل حساب (أخضر/سمة للحساب الجاري، عنبري داكن للكريديت) مع زر ⋮ للتعديل وكارت "+ إضافة حساب" في الآخر
+            - تحت كل كارت بتظهر دنيته هو بس: آخر الحركات (مع "عرض الكل")، وللكريديت الأقساط النشطة والكشف المستحق
+            - 3 تبويبات بس تحت: حساباتي · التحليل (الرسم الدائري والميزانيات) · الأهداف (صافي الكل وأهداف الادخار وليّا وعليّا)
+            - التقاط إشعارات البنوك تلقائيًا (اختياري من الإعدادات ← الأمان والخصوصية): يلتقط إشعارات البنوك ورسايل SMS محليًا 100% للحفظ بضغطة واحدة (حفظ ✓ / تجاهل)
 
-            What's new in v3.0.0 — Full UI Redesign + Net Worth + Savings Goals + Debts & IOUs:
-            - Bottom Navigation Bar + expandable Speed-Dial "+" FAB (Add movement, From SMS, Transfer) for effortless one-handed use
-            - Horizontal quick account switcher pills (All · CIB · Noon · NBE)
-            - Gradient Hero Account Card following your chosen theme with monthly income/spent summary
-            - Interactive Donut Chart for monthly spending breakdown with category icons & colors (tap any category to filter movements)
-            - "All" Net Worth view summarizing total debit/wallet balances vs credit card spend
-            - New Goals tab: Savings Goals with progress tracking + Debts & IOUs ("Owed to me / I owe") with 1-tap settlement
-            - Includes all v2.9.0 features (Privacy mode, Biometric lock, Internal transfers, Local auto-backups, CSV export, Rules manager)
+            What's new in v3.1.0 — Minimal Flash Cards UI + Auto Bank Notification Capture:
+            - Removed the side drawer and redundant account pills for a calm, uncluttered 1-row header
+            - Swipeable Account Flash Cards (HorizontalPager) with distinct styling for debit vs credit cards, per-card ⋮ menu, page dots, and an "+ Add account" card
+            - Focused per-card view: recent movements ("See all") plus active installments & due statement for credit cards
+            - Simplified 3-tab Bottom Bar: Accounts · Insights · Goals
+            - Optional Auto-capture bank notifications under Settings → Security & Privacy: locally detects bank SMS & app notifications for 1-tap saving (Save ✓ / Dismiss)
 
             مهم مرة واحدة عند الترقية من v2.5.0 أو أقدم: صدّر نسخة احتياطية JSON من التطبيق الحالي أولًا، ثم احذف النسخة القديمة، ثبّت WalletWise.apk، واستورد النسخة الاحتياطية. بعد كده التحديثات هتتثبت فوق بعضها وبياناتك محفوظة.
             One-time upgrade from v2.5.0 or older: export a JSON backup first, uninstall the old version, install WalletWise.apk, then import the backup. Future updates will install over the top preserving data.

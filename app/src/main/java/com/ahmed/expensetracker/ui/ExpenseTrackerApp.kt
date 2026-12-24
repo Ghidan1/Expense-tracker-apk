@@ -236,10 +236,13 @@ fun ExpenseTrackerApp(
     }
     val merchantRules by vm.merchantRules.collectAsState()
     val linkedDigits by vm.linkedDigits.collectAsState()
-    val showAllAccounts by vm.showAllAccounts.collectAsState()
+    val expenses by vm.expenses.collectAsState()
     val netWorth by vm.netWorthSummary.collectAsState()
     val savingsGoals by vm.savingsGoals.collectAsState()
     val debts by vm.debts.collectAsState()
+    var autoNotifCapture by remember {
+        mutableStateOf(com.ahmed.expensetracker.work.BankNotificationListener.isEnabled(context))
+    }
     var fabExpanded by remember { mutableStateOf(false) }
     val transferDoneMsg = stringResource(R.string.transfer_done)
     val csvShareTitle = stringResource(R.string.export_csv_share_title)
@@ -280,21 +283,18 @@ fun ExpenseTrackerApp(
     val undoLabel = stringResource(R.string.undo)
 
     val effectiveTab =
-        if (tab == HomeTab.INSTALLMENTS && (showAllAccounts || selected?.isCredit != true))
+        if (tab == HomeTab.INSTALLMENTS && selected?.isCredit != true)
             HomeTab.OVERVIEW else tab
 
     // ---------- زرار باك / إيماءة الرجوع ----------
     BackHandler(enabled = fabExpanded) { fabExpanded = false }
     BackHandler(enabled = !fabExpanded && showSettings) { showSettings = false }
-    BackHandler(enabled = !fabExpanded && !showSettings && drawerState.isOpen) {
-        scope.launch { drawerState.close() }
-    }
     BackHandler(
-        enabled = !fabExpanded && !showSettings && !drawerState.isOpen &&
+        enabled = !fabExpanded && !showSettings &&
             effectiveTab == HomeTab.MOVEMENTS && filtersExpanded
     ) { filtersExpanded = false }
     BackHandler(
-        enabled = !fabExpanded && !showSettings && !drawerState.isOpen &&
+        enabled = !fabExpanded && !showSettings &&
             effectiveTab != HomeTab.OVERVIEW &&
             !(effectiveTab == HomeTab.MOVEMENTS && filtersExpanded)
     ) { vm.setHomeTab(HomeTab.OVERVIEW) }
@@ -311,47 +311,15 @@ fun ExpenseTrackerApp(
                 labelLarge = MaterialTheme.typography.labelLarge.copy(fontFamily = CairoFont)
             )
         ) {
-            ModalNavigationDrawer(
-                drawerState = drawerState,
-                // الفتح بالزرار بس عشان سحب الحذف على الحركات ميتلخبطش مع سحب الدرج؛
-                // وهو مفتوح، السحب/الضغط برا بيقفله عادي.
-                gesturesEnabled = drawerState.isOpen,
-                drawerContent = {
-                    AccountDrawerContent(
-                        accounts = accounts,
-                        selectedId = selectedId,
-                        totals = totals,
-                        onSelect = { account ->
-                            vm.selectAccount(account.id)
-                            scope.launch { drawerState.close() }
-                        },
-                        onAddAccount = {
-                            scope.launch { drawerState.close() }
-                            showAddAccount = true
-                        },
-                        onEditAccount = { account ->
-                            scope.launch { drawerState.close() }
-                            editingAccount = account
-                        },
-                        onDeleteAccount = { account ->
-                            scope.launch { drawerState.close() }
-                            deletingAccount = account
-                        },
-                        onOpenSettings = {
-                            scope.launch { drawerState.close() }
-                            showSettings = true
-                        }
-                    )
-                }
-            ) {
-            val navTabs = buildList {
-                add(Triple(HomeTab.OVERVIEW, R.string.tab_overview, Icons.Default.Home))
-                add(Triple(HomeTab.MOVEMENTS, R.string.tab_movements, Icons.Default.ReceiptLong))
-                add(Triple(HomeTab.BUDGETS_SUBS, R.string.tab_budgets_subs, Icons.Default.PieChart))
-                add(Triple(HomeTab.GOALS, R.string.tab_goals, Icons.Default.TrackChanges))
-                if (!showAllAccounts && selected?.isCredit == true) {
-                    add(Triple(HomeTab.INSTALLMENTS, R.string.tab_installments, Icons.Default.CreditCard))
-                }
+            val navTabs = listOf(
+                Triple(HomeTab.OVERVIEW, R.string.tab_my_accounts, Icons.Default.CreditCard),
+                Triple(HomeTab.BUDGETS_SUBS, R.string.tab_insights, Icons.Default.PieChart),
+                Triple(HomeTab.GOALS, R.string.tab_goals, Icons.Default.TrackChanges)
+            )
+            val activeBottomTab = when (effectiveTab) {
+                HomeTab.BUDGETS_SUBS -> HomeTab.BUDGETS_SUBS
+                HomeTab.GOALS -> HomeTab.GOALS
+                else -> HomeTab.OVERVIEW
             }
             Scaffold(
                 snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -360,13 +328,13 @@ fun ExpenseTrackerApp(
                     NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                         navTabs.forEach { (homeTab, labelRes, icon) ->
                             NavigationBarItem(
-                                selected = effectiveTab == homeTab,
+                                selected = activeBottomTab == homeTab,
                                 onClick = {
                                     fabExpanded = false
                                     vm.setHomeTab(homeTab)
                                 },
                                 icon = { Icon(icon, contentDescription = stringResource(labelRes)) },
-                                label = { Text(stringResource(labelRes), fontSize = 11.sp, maxLines = 1) }
+                                label = { Text(stringResource(labelRes), fontSize = 12.sp, maxLines = 1) }
                             )
                         }
                     }
@@ -425,195 +393,226 @@ fun ExpenseTrackerApp(
             ) { padding ->
                 Box(Modifier.fillMaxSize().padding(padding)) {
                 Column(Modifier.fillMaxSize()) {
-                    // ---------- هيدر مضغوط + شريط تبديل سريع بين الحسابات (v3.0.0) ----------
-                    Column(
+                    // ---------- هيدر هادي وبسيط جدًا: WalletWise + العين + الإعدادات (v3.1.0) ----------
+                    Row(
                         Modifier.fillMaxWidth()
                             .background(MaterialTheme.colorScheme.background)
-                            .padding(horizontal = 12.dp)
-                            .padding(top = 8.dp, bottom = 4.dp)
+                            .padding(horizontal = 18.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                                Icon(
-                                    Icons.Default.Menu,
-                                    contentDescription = stringResource(R.string.accounts)
-                                )
-                            }
-                            Text(
-                                "WalletWise",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 20.sp,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.weight(1f).clickable { scope.launch { drawerState.open() } }
+                        Text(
+                            "WalletWise",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 21.sp,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(onClick = { PrivacyState.hideAmounts = !PrivacyState.hideAmounts }) {
+                            Icon(
+                                imageVector = if (PrivacyState.hideAmounts) Icons.Default.VisibilityOff
+                                else Icons.Default.Visibility,
+                                contentDescription = stringResource(
+                                    if (PrivacyState.hideAmounts) R.string.privacy_toggle_show
+                                    else R.string.privacy_toggle_hide
+                                ),
+                                tint = if (PrivacyState.hideAmounts) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onBackground
                             )
-                            IconButton(onClick = { PrivacyState.hideAmounts = !PrivacyState.hideAmounts }) {
-                                Icon(
-                                    imageVector = if (PrivacyState.hideAmounts) Icons.Default.VisibilityOff
-                                    else Icons.Default.Visibility,
-                                    contentDescription = stringResource(
-                                        if (PrivacyState.hideAmounts) R.string.privacy_toggle_show
-                                        else R.string.privacy_toggle_hide
-                                    ),
-                                    tint = if (PrivacyState.hideAmounts) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.onBackground
-                                )
-                            }
-                            IconButton(onClick = { showSettings = true }) {
-                                Icon(
-                                    Icons.Default.Settings,
-                                    contentDescription = stringResource(R.string.settings)
-                                )
-                            }
                         }
-                        // شريط حبوب سريع: الكل + كل الحسابات بلمسة واحدة
-                        LazyRow(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            item(key = "pill-all") {
-                                FilterChip(
-                                    selected = showAllAccounts,
-                                    onClick = { vm.setShowAllAccounts(true) },
-                                    label = {
-                                        Text(
-                                            stringResource(R.string.all_accounts_pill),
-                                            fontWeight = if (showAllAccounts) FontWeight.Bold else FontWeight.Normal
-                                        )
-                                    },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                                    )
-                                )
-                            }
-                            items(accounts, key = { "pill-${it.id}" }) { acc ->
-                                val isSel = !showAllAccounts && acc.id == selectedId
-                                FilterChip(
-                                    selected = isSel,
-                                    onClick = {
-                                        vm.setShowAllAccounts(false)
-                                        if (acc.id != selectedId) vm.selectAccount(acc.id)
-                                    },
-                                    label = {
-                                        Text(
-                                            com.ahmed.expensetracker.data.accountCircleLabel(acc),
-                                            fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal
-                                        )
-                                    },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                                    )
-                                )
-                            }
-                        }
-                        if (pendingCount > 0) {
-                            OutlinedButton(
-                                onClick = { showPendingInbox = true },
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp)
-                            ) {
-                                Text(
-                                    "⚠️ " + stringResource(
-                                        R.string.needs_sorting_count, pendingCount
-                                    ),
-                                    fontWeight = FontWeight.Bold, maxLines = 1, color = Amber
-                                )
-                            }
+                        IconButton(onClick = { showSettings = true }) {
+                            Icon(
+                                Icons.Default.Settings,
+                                contentDescription = stringResource(R.string.settings)
+                            )
                         }
                     }
                     // ---------- محتوى التبويب ----------
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         val acc = selected
                         if (acc == null) {
-                            AppCard {
-                                Text(
-                                    stringResource(R.string.overview_loading),
-                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                                )
+                            Box(Modifier.padding(16.dp)) {
+                                AppCard {
+                                    Text(
+                                        stringResource(R.string.overview_loading),
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                                    )
+                                }
                             }
                         } else when (effectiveTab) {
+                            // 1) حساباتي: Flash Cards القابلة للسحب + دنيا الكارت المختار بس
                             HomeTab.OVERVIEW -> LazyColumn(
-                                modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
-                                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 92.dp)
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 96.dp)
                             ) {
-                                if (showAllAccounts) {
-                                    item(key = "networth") {
-                                        NetWorthHeroCard(
-                                            summary = netWorth,
-                                            accounts = accounts,
-                                            totals = totals,
-                                            onSelectAccount = { picked ->
-                                                vm.setShowAllAccounts(false)
-                                                vm.selectAccount(picked.id)
+                                item(key = "flash-deck") {
+                                    AccountFlashCardsDeck(
+                                        accounts = accounts,
+                                        selectedId = selectedId,
+                                        totals = totals,
+                                        monthIn = overview?.monthIn ?: 0L,
+                                        monthOut = overview?.monthOut ?: 0L,
+                                        creditStatement = creditStatement,
+                                        dark = dark,
+                                        onSelectAccount = { vm.selectAccountKeepingTab(it) },
+                                        onAddAccount = { showAddAccount = true },
+                                        onEditBalance = {
+                                            vm.selectAccountKeepingTab(it.id)
+                                            showBalance = true
+                                        },
+                                        onEditAccount = { editingAccount = it },
+                                        onDeleteAccount = { deletingAccount = it }
+                                    )
+                                }
+                                if (pendingCount > 0) {
+                                    item(key = "pending-alert") {
+                                        OutlinedButton(
+                                            onClick = { showPendingInbox = true },
+                                            modifier = Modifier.fillMaxWidth()
+                                                .padding(horizontal = 20.dp, vertical = 8.dp)
+                                        ) {
+                                            Text(
+                                                "⚠️ " + stringResource(
+                                                    R.string.needs_sorting_count, pendingCount
+                                                ),
+                                                fontWeight = FontWeight.Bold, maxLines = 1, color = Amber
+                                            )
+                                        }
+                                    }
+                                }
+                                // دنيا الكريديت: الأقساط النشطة + تنبيه الكشف لو مستحق
+                                if (acc.isCredit) {
+                                    val activeInsts = installments.filter { !it.isDone }
+                                    val monthlyInstTotal = activeInsts.sumOf { it.monthlyAmount }
+                                    item(key = "credit-installments-pill") {
+                                        Card(
+                                            modifier = Modifier.fillMaxWidth()
+                                                .padding(horizontal = 20.dp, vertical = 6.dp)
+                                                .clickable { vm.setHomeTab(HomeTab.INSTALLMENTS) },
+                                            shape = RoundedCornerShape(18.dp),
+                                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                                        ) {
+                                            Row(
+                                                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    "📅 " + stringResource(
+                                                        R.string.active_installments_pill,
+                                                        activeInsts.size,
+                                                        egp(monthlyInstTotal)
+                                                    ),
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 14.sp,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                Text("›", fontSize = 20.sp, color = MaterialTheme.colorScheme.primary)
                                             }
-                                        )
-                                    }
-                                    forecast?.let { f ->
-                                        item(key = "forecast-all") { InstallmentForecastCard(f) }
-                                    }
-                                    item(key = "goals-preview") {
-                                        GoalsAndDebtsSection(
-                                            goals = savingsGoals,
-                                            debts = debts,
-                                            selectedAccount = acc,
-                                            onAddGoal = { n, t, s, i -> vm.addSavingsGoal(n, t, s, i) },
-                                            onContributeGoal = { id, d -> vm.contributeToGoal(id, d) },
-                                            onDeleteGoal = { vm.deleteSavingsGoal(it) },
-                                            onAddDebt = { p, a, k, n -> vm.addDebt(p, a, k, n) },
-                                            onSettleDebt = { d, a -> vm.settleDebt(d, a) },
-                                            onDeleteDebt = { vm.deleteDebt(it) }
-                                        )
-                                    }
-                                } else {
-                                    val accTotals = totals[acc.id] ?: AccountTotals(0L, 0L)
-                                    item(key = "hero-card") {
-                                        HeroAccountCard(
-                                            acc = acc,
-                                            totals = accTotals,
-                                            monthIn = overview?.monthIn ?: 0L,
-                                            monthOut = overview?.monthOut ?: 0L,
-                                            onEditBalance = { showBalance = true }
-                                        )
+                                        }
                                     }
                                     val statement = creditStatement
-                                    if (acc.isCredit && statement != null) {
+                                    if (statement != null && !statement.issuedPaid && statement.issuedAmount > 0L) {
                                         item(key = "credit-statement") {
-                                            CreditStatementCard(
-                                                acc = acc,
-                                                statement = statement,
-                                                onMarkPaid = {
-                                                    vm.markStatementPaid(
-                                                        acc.id, statement.issued.key,
-                                                        statement.issuedAmount
-                                                    )
-                                                    com.ahmed.expensetracker.work
-                                                        .StatementReminder.schedule(context)
-                                                },
-                                                onUndoPaid = {
-                                                    vm.unmarkStatementPaid(acc.id, statement.issued.key)
-                                                    com.ahmed.expensetracker.work
-                                                        .StatementReminder.schedule(context)
+                                            Box(Modifier.padding(horizontal = 20.dp)) {
+                                                CreditStatementCard(
+                                                    acc = acc,
+                                                    statement = statement,
+                                                    onMarkPaid = {
+                                                        vm.markStatementPaid(
+                                                            acc.id, statement.issued.key,
+                                                            statement.issuedAmount
+                                                        )
+                                                        com.ahmed.expensetracker.work
+                                                            .StatementReminder.schedule(context)
+                                                    },
+                                                    onUndoPaid = {
+                                                        vm.unmarkStatementPaid(acc.id, statement.issued.key)
+                                                        com.ahmed.expensetracker.work
+                                                            .StatementReminder.schedule(context)
+                                                    }
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                // آخر الحركات للكارت المختار + زر عرض الكل
+                                item(key = "recent-header") {
+                                    Row(
+                                        Modifier.fillMaxWidth()
+                                            .padding(horizontal = 20.dp)
+                                            .padding(top = 14.dp, bottom = 6.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            stringResource(R.string.recent_movements),
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 17.sp
+                                        )
+                                        TextButton(onClick = { vm.setHomeTab(HomeTab.MOVEMENTS) }) {
+                                            Text(
+                                                stringResource(R.string.see_all),
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                    }
+                                }
+                                val recent = expenses.take(5)
+                                if (recent.isEmpty()) {
+                                    item(key = "recent-empty") {
+                                        Box(Modifier.padding(horizontal = 20.dp)) {
+                                            AppCard {
+                                                Text(
+                                                    stringResource(R.string.no_matching_movements),
+                                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                                                )
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    items(recent, key = { "recent:${it.id}" }) { expense ->
+                                        Box(Modifier.padding(horizontal = 20.dp)) {
+                                            MovementRowCard(
+                                                e = expense,
+                                                seenKeys = seenKeys,
+                                                onEdit = { editingExpense = it },
+                                                onDelete = { deletingExpense = it },
+                                                onSwipeDelete = { e ->
+                                                    vm.deleteExpense(e)
+                                                    scope.launch {
+                                                        val result = snackbarHostState.showSnackbar(
+                                                            message = movementDeletedMsg,
+                                                            actionLabel = undoLabel,
+                                                            withDismissAction = true
+                                                        )
+                                                        if (result == SnackbarResult.ActionPerformed) {
+                                                            vm.restoreExpense(e)
+                                                        }
+                                                    }
                                                 }
                                             )
                                         }
                                     }
-                                    item(key = "overview") {
-                                        OverviewSection(
-                                            data = overview,
-                                            onCategoryClick = { cat -> vm.openCategoryMovements(cat) }
-                                        )
-                                    }
-                                    forecast?.let { f ->
-                                        item(key = "forecast") { InstallmentForecastCard(f) }
-                                    }
-                                    item(key = "upcoming") {
-                                        UpcomingCommitmentsCard(subscriptions, forecast)
-                                    }
-                                    item(key = "reminders") { ReminderToggle() }
-                                    item(key = "compare") { CompareSection(vm) }
                                 }
                             }
+
+                            // 2) شاشة كل الحركات (تفتح من "عرض الكل" أو الضغط على تصنيف في الرسم الدائري)
                             HomeTab.MOVEMENTS -> Column(Modifier.fillMaxSize()) {
+                                Row(
+                                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    TextButton(onClick = { vm.setHomeTab(HomeTab.OVERVIEW) }) {
+                                        Text("‹ " + stringResource(R.string.back), fontWeight = FontWeight.Bold)
+                                    }
+                                    Text(
+                                        accountDisplayName(acc),
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 15.sp,
+                                        modifier = Modifier.padding(horizontal = 4.dp)
+                                    )
+                                }
                                 val movementsListState = rememberLazyListState()
                                 LaunchedEffect(movementsListState) {
                                     var prevIndex = 0
@@ -703,17 +702,32 @@ fun ExpenseTrackerApp(
                                     }
                                 }
                             }
+
+                            // 3) التحليل: الرسم الدائري + الرسوم البيانية + الميزانيات والاشتراكات + المقارنة
                             HomeTab.BUDGETS_SUBS -> LazyColumn(
                                 modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
                                 contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 92.dp)
                             ) {
+                                item(key = "insights-overview") {
+                                    OverviewSection(
+                                        data = overview,
+                                        onCategoryClick = { cat -> vm.openCategoryMovements(cat) }
+                                    )
+                                }
                                 item(key = "budgets") {
                                     BudgetsSection(vm, budgets, categorySpend, usedCats)
                                 }
                                 item(key = "subscriptions") {
                                     SubscriptionsSection(vm, subscriptions, suggestions)
                                 }
+                                forecast?.let { f ->
+                                    item(key = "forecast") { InstallmentForecastCard(f) }
+                                }
+                                item(key = "reminders") { ReminderToggle() }
+                                item(key = "compare") { CompareSection(vm) }
                             }
+
+                            // 4) الأهداف: صافي كل الحسابات + أهداف الادخار + ليّا وعليّا
                             HomeTab.GOALS -> LazyColumn(
                                 modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
                                 contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 92.dp)
@@ -724,7 +738,6 @@ fun ExpenseTrackerApp(
                                         accounts = accounts,
                                         totals = totals,
                                         onSelectAccount = { picked ->
-                                            vm.setShowAllAccounts(false)
                                             vm.selectAccount(picked.id)
                                         }
                                     )
@@ -743,12 +756,29 @@ fun ExpenseTrackerApp(
                                     )
                                 }
                             }
-                            HomeTab.INSTALLMENTS -> LazyColumn(
-                                modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
-                                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 92.dp)
-                            ) {
-                                item(key = "installments") {
-                                    InstallmentsSection(installments, vm, seenKeys, acc)
+
+                            // 5) الأقساط (تفتح من كارت الكريديت مباشرة)
+                            HomeTab.INSTALLMENTS -> Column(Modifier.fillMaxSize()) {
+                                Row(
+                                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    TextButton(onClick = { vm.setHomeTab(HomeTab.OVERVIEW) }) {
+                                        Text("‹ " + stringResource(R.string.back), fontWeight = FontWeight.Bold)
+                                    }
+                                    Text(
+                                        stringResource(R.string.tab_installments),
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 15.sp
+                                    )
+                                }
+                                LazyColumn(
+                                    modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp),
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 92.dp)
+                                ) {
+                                    item(key = "installments") {
+                                        InstallmentsSection(installments, vm, seenKeys, acc)
+                                    }
                                 }
                             }
                         }
@@ -818,6 +848,20 @@ fun ExpenseTrackerApp(
                         hideOnLaunch = enabled
                         prefs.edit().putBoolean("hide_balances_on_launch", enabled).apply()
                         if (enabled) PrivacyState.hideAmounts = true
+                    },
+                    autoNotifCapture = autoNotifCapture,
+                    autoNotifPermissionGranted = com.ahmed.expensetracker.work.BankNotificationListener.isPermissionGranted(context),
+                    onAutoNotifCaptureChange = { enabled ->
+                        autoNotifCapture = enabled
+                        com.ahmed.expensetracker.work.BankNotificationListener.setEnabled(context, enabled)
+                        if (enabled && !com.ahmed.expensetracker.work.BankNotificationListener.isPermissionGranted(context)) {
+                            runCatching {
+                                context.startActivity(
+                                    android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            }
+                        }
                     },
                     autoUpdate = autoUpdate,
                     onAutoUpdateChange = { enabled ->
@@ -953,7 +997,6 @@ fun ExpenseTrackerApp(
                         }
                     }
                 )
-            }
             }
         }
     }

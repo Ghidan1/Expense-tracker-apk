@@ -34,7 +34,7 @@ fun compareVersions(a: String, b: String): Int {
  * No financial, account, SMS, or personal data is sent.
  */
 object Update {
-    const val CURRENT_VERSION = "3.0.0"
+    const val CURRENT_VERSION = "3.1.0"
     const val WEBPAGE_URL = "https://ghidan1.github.io/Expense-tracker-apk/"
     private const val API = "https://api.github.com/repos/Ghidan1/Expense-tracker-apk/releases/latest"
     const val DOWNLOAD_URL =

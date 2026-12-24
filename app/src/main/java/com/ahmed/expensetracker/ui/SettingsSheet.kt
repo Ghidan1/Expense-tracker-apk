@@ -104,6 +104,9 @@ fun SettingsSheet(
     onBiometricLockChange: (Boolean) -> Unit,
     hideOnLaunch: Boolean,
     onHideOnLaunchChange: (Boolean) -> Unit,
+    autoNotifCapture: Boolean,
+    autoNotifPermissionGranted: Boolean,
+    onAutoNotifCaptureChange: (Boolean) -> Unit,
     autoUpdate: Boolean,
     onAutoUpdateChange: (Boolean) -> Unit,
     onOpenWebpage: () -> Unit,
@@ -294,6 +297,30 @@ fun SettingsSheet(
                         )
                     }
                     Switch(checked = hideOnLaunch, onCheckedChange = onHideOnLaunchChange)
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(stringResource(R.string.auto_notif_title), fontWeight = FontWeight.Bold)
+                        Text(
+                            stringResource(
+                                if (autoNotifCapture && !autoNotifPermissionGranted)
+                                    R.string.auto_notif_grant_permission
+                                else R.string.auto_notif_desc
+                            ),
+                            fontSize = 12.sp,
+                            color = if (autoNotifCapture && !autoNotifPermissionGranted) Amber
+                            else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+                        )
+                    }
+                    Switch(
+                        checked = autoNotifCapture && autoNotifPermissionGranted,
+                        onCheckedChange = onAutoNotifCaptureChange
+                    )
                 }
             }
 
