@@ -76,25 +76,23 @@ jobs:
             WalletWise ${{ github.ref_name }} — تطبيق متابعة مصاريف وحسابات وأقساط، عربي وإنجليزي:
             WalletWise ${{ github.ref_name }} — expenses, accounts and installments tracker, Arabic & English:
 
-            الجديد في v2.9.0 — الخصوصية، البصمة، التحويل بين الحسابات، النسخ التلقائية، وإصلاحات أساسية:
-            - وضع الخصوصية: زر عين في الهيدر لإخفاء وإظهار الأرصدة والمبالغ بضغطة، مع خيار الإخفاء التلقائي عند الفتح
-            - قفل التطبيق بالبصمة أو رمز قفل الموبايل (اختياري من الإعدادات ← الأمان والخصوصية)
-            - تحويل بين حساباتي: تسجيل التحويل الداخلي بين حساباتك (مثل سداد الكريديت أو المحفظة) من غير ما يتحسب كمصروف مكرر
-            - إدارة النسخ الاحتياطية التلقائية المحلية من الإعدادات (استرجاع / مشاركة / إنشاء نسخة فورية) + تصدير CSV متوافق مع Excel
-            - إدارة قواعد التجار المتعلَّمة والأرقام المربوطة من الإعدادات
-            - تحديث ويدجت الشاشة الرئيسية بزر "+ إضافة" سريع
-            - دعم الأرقام العربية الهندية (٠١٢٣٤٥٦٧٨٩) في تحليل رسايل البنوك وإدخال المبالغ
-            - إصلاحات: ضمان استكمال تنبيهات كشف الكريديت في الخلفية بـ goAsync، عدم تفويت تنبيهات الأقساط بنافذة 0-2 يوم، تحديث التاريخ تلقائيًا عند فتح التطبيق، وتوافق الويدجت مع أندرويد 12+
+            الجديد في v3.0.0 — تصميم جديد كليًا + صافي كل الحسابات + أهداف الادخار + ليّا وعليّا:
+            - شريط تنقل سفلي (Bottom Nav) + زر "+" عائم سريع (إضافة حركة / من رسالة / تحويل بين حساباتي) لتجربة استخدام أريح بإيد واحدة
+            - شريط تبديل سريع بين الحسابات فوق (الكل · CIB · Noon · NBE) من غير فتح القائمة الجانبية كل مرة
+            - كارت رصيد رئيسي (Hero Card) بتدرّج لون السمة المختارة مع ملخص الدخل والصرف
+            - رسم دائري تفاعلي (Donut Chart) لتوزيع مصاريف الشهر مع أيقونات وألوان لكل تصنيف (دوس على أي تصنيف لفتح حركاته)
+            - وضع "الكل" لعرض صافي رصيدك في كل الحسابات والمحافظ مقابل الكريديت
+            - تبويب "الأهداف": أهداف الادخار بشريط تقدم وإضافة دفعات + متابعة "ليّا وعليّا" (الديون والسلف) مع زر "اتسدد ✓"
+            - كل مميزات v2.9.0 (وضع الخصوصية، قفل البصمة، التحويل الداخلي، النسخ الاحتياطية التلقائية، تصدير CSV، وإدارة قواعد التجار)
 
-            What's new in v2.9.0 — Privacy, Biometric Lock, Transfers, Local Backups & Core Fixes:
-            - Privacy mode: eye toggle in the header to mask/unmask all amounts, plus hide-on-launch option
-            - Optional biometric / screen lock under Settings → Security & Privacy
-            - Internal transfers between accounts without double-counting in spending analytics
-            - Automatic local backups manager (restore, share, back up now) + Excel-compatible CSV export
-            - Learned merchant rules & linked digits manager in Settings
-            - Redesigned home-screen widget with a quick "+ Add" button
-            - Arabic-Indic numeral (٠-٩) support in bank SMS parsing and amount input
-            - Reliability fixes: goAsync() for background statement reminders, 0-2 day deduped installment reminder window, live date refresh on resume, Android 12+ widget export, and hardened auto-updater
+            What's new in v3.0.0 — Full UI Redesign + Net Worth + Savings Goals + Debts & IOUs:
+            - Bottom Navigation Bar + expandable Speed-Dial "+" FAB (Add movement, From SMS, Transfer) for effortless one-handed use
+            - Horizontal quick account switcher pills (All · CIB · Noon · NBE)
+            - Gradient Hero Account Card following your chosen theme with monthly income/spent summary
+            - Interactive Donut Chart for monthly spending breakdown with category icons & colors (tap any category to filter movements)
+            - "All" Net Worth view summarizing total debit/wallet balances vs credit card spend
+            - New Goals tab: Savings Goals with progress tracking + Debts & IOUs ("Owed to me / I owe") with 1-tap settlement
+            - Includes all v2.9.0 features (Privacy mode, Biometric lock, Internal transfers, Local auto-backups, CSV export, Rules manager)
 
             مهم مرة واحدة عند الترقية من v2.5.0 أو أقدم: صدّر نسخة احتياطية JSON من التطبيق الحالي أولًا، ثم احذف النسخة القديمة، ثبّت WalletWise.apk، واستورد النسخة الاحتياطية. بعد كده التحديثات هتتثبت فوق بعضها وبياناتك محفوظة.
             One-time upgrade from v2.5.0 or older: export a JSON backup first, uninstall the old version, install WalletWise.apk, then import the backup. Future updates will install over the top preserving data.

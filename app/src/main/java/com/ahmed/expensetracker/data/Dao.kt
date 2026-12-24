@@ -348,7 +348,9 @@ interface ExpenseDao {
         merchantRules: List<MerchantRule>,
         linkedDigits: List<LinkedDigit> = emptyList(),
         pending: List<PendingTransaction> = emptyList(),
-        statementPayments: List<StatementPayment> = emptyList()
+        statementPayments: List<StatementPayment> = emptyList(),
+        savingsGoals: List<SavingsGoal> = emptyList(),
+        debts: List<DebtItem> = emptyList()
     ) {
         // الحسابات نفسها بتستبدل بالكامل — حسابات صاحب الملف بتتنشأ زي ما هي
         // بنفس الـ ids، فكل الحركات/الأقساط/الميزانيات بتفضل مربوطة صح.
@@ -360,6 +362,8 @@ interface ExpenseDao {
         deleteAllStatementPayments()
         deleteAllLinkedDigits()
         deleteAllPending()
+        deleteAllSavingsGoals()
+        deleteAllDebts()
         deleteAllAccounts()
         if (accounts.isNotEmpty()) insertAccounts(accounts)
         if (expenses.isNotEmpty()) insertExpenses(expenses)
@@ -376,6 +380,8 @@ interface ExpenseDao {
         val validLinks = linkedDigits.filter { it.accountId in accountIds }
         if (validLinks.isNotEmpty()) upsertLinkedDigits(validLinks)
         if (pending.isNotEmpty()) insertPending(pending.map { it.copy(id = 0) })
+        if (savingsGoals.isNotEmpty()) insertSavingsGoals(savingsGoals.map { it.copy(id = 0) })
+        if (debts.isNotEmpty()) insertDebts(debts.map { it.copy(id = 0) })
     }
 
 
@@ -501,4 +507,48 @@ interface ExpenseDao {
 
     @Query("DELETE FROM linked_digits WHERE last4 = :last4")
     suspend fun deleteLinkedDigit(last4: String)
+
+    // ---------- أهداف الادخار (v3.0.0) ----------
+    @Query("SELECT * FROM savings_goals ORDER BY createdAt DESC, id DESC")
+    fun savingsGoalsFlow(): Flow<List<SavingsGoal>>
+
+    @Query("SELECT * FROM savings_goals ORDER BY createdAt DESC, id DESC")
+    suspend fun allSavingsGoals(): List<SavingsGoal>
+
+    @Insert
+    suspend fun insertSavingsGoal(goal: SavingsGoal): Long
+
+    @Insert
+    suspend fun insertSavingsGoals(goals: List<SavingsGoal>)
+
+    @Query("UPDATE savings_goals SET savedAmount = MAX(0, savedAmount + :delta) WHERE id = :id")
+    suspend fun addGoalContribution(id: Long, delta: Long)
+
+    @Delete
+    suspend fun deleteSavingsGoal(goal: SavingsGoal)
+
+    @Query("DELETE FROM savings_goals")
+    suspend fun deleteAllSavingsGoals()
+
+    // ---------- ليّا وعليّا — الديون والسلف (v3.0.0) ----------
+    @Query("SELECT * FROM debts ORDER BY settled ASC, createdAt DESC, id DESC")
+    fun debtsFlow(): Flow<List<DebtItem>>
+
+    @Query("SELECT * FROM debts ORDER BY settled ASC, createdAt DESC, id DESC")
+    suspend fun allDebts(): List<DebtItem>
+
+    @Insert
+    suspend fun insertDebt(debt: DebtItem): Long
+
+    @Insert
+    suspend fun insertDebts(debts: List<DebtItem>)
+
+    @Query("UPDATE debts SET settled = :settled WHERE id = :id")
+    suspend fun setDebtSettled(id: Long, settled: Boolean)
+
+    @Delete
+    suspend fun deleteDebt(debt: DebtItem)
+
+    @Query("DELETE FROM debts")
+    suspend fun deleteAllDebts()
 }

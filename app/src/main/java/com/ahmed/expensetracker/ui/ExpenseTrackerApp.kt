@@ -42,19 +42,27 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.PieChart
+import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Sms
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.TrackChanges
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -65,6 +73,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FloatingActionButton
@@ -74,6 +83,8 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -225,6 +236,11 @@ fun ExpenseTrackerApp(
     }
     val merchantRules by vm.merchantRules.collectAsState()
     val linkedDigits by vm.linkedDigits.collectAsState()
+    val showAllAccounts by vm.showAllAccounts.collectAsState()
+    val netWorth by vm.netWorthSummary.collectAsState()
+    val savingsGoals by vm.savingsGoals.collectAsState()
+    val debts by vm.debts.collectAsState()
+    var fabExpanded by remember { mutableStateOf(false) }
     val transferDoneMsg = stringResource(R.string.transfer_done)
     val csvShareTitle = stringResource(R.string.export_csv_share_title)
     // بحث وتصفية الحركات: مرفوعة هنا عشان زرار باك يقفلها قبل ما يغير التبويب
@@ -264,24 +280,21 @@ fun ExpenseTrackerApp(
     val undoLabel = stringResource(R.string.undo)
 
     val effectiveTab =
-        if (tab == HomeTab.INSTALLMENTS && selected?.isCredit != true)
+        if (tab == HomeTab.INSTALLMENTS && (showAllAccounts || selected?.isCredit != true))
             HomeTab.OVERVIEW else tab
 
     // ---------- زرار باك / إيماءة الرجوع ----------
-    // الأولوية: ورقة الإعدادات، ثم الدرج، ثم قفل بحث الحركات، ثم الرجوع
-    // لنظرة عامة، وبس لو مفيش حاجة مفتوحة وانت في نظرة عامة يخرج.
-    // الحوارات (AlertDialog/Dialog) بتقفل نفسها بباك أصلًا من نافذتها،
-    // فمش بنتعامل معاها هنا عشان ميحصلش قفل مزدوج.
-    BackHandler(enabled = showSettings) { showSettings = false }
-    BackHandler(enabled = !showSettings && drawerState.isOpen) {
+    BackHandler(enabled = fabExpanded) { fabExpanded = false }
+    BackHandler(enabled = !fabExpanded && showSettings) { showSettings = false }
+    BackHandler(enabled = !fabExpanded && !showSettings && drawerState.isOpen) {
         scope.launch { drawerState.close() }
     }
     BackHandler(
-        enabled = !showSettings && !drawerState.isOpen &&
+        enabled = !fabExpanded && !showSettings && !drawerState.isOpen &&
             effectiveTab == HomeTab.MOVEMENTS && filtersExpanded
     ) { filtersExpanded = false }
     BackHandler(
-        enabled = !showSettings && !drawerState.isOpen &&
+        enabled = !fabExpanded && !showSettings && !drawerState.isOpen &&
             effectiveTab != HomeTab.OVERVIEW &&
             !(effectiveTab == HomeTab.MOVEMENTS && filtersExpanded)
     ) { vm.setHomeTab(HomeTab.OVERVIEW) }
@@ -331,17 +344,93 @@ fun ExpenseTrackerApp(
                     )
                 }
             ) {
+            val navTabs = buildList {
+                add(Triple(HomeTab.OVERVIEW, R.string.tab_overview, Icons.Default.Home))
+                add(Triple(HomeTab.MOVEMENTS, R.string.tab_movements, Icons.Default.ReceiptLong))
+                add(Triple(HomeTab.BUDGETS_SUBS, R.string.tab_budgets_subs, Icons.Default.PieChart))
+                add(Triple(HomeTab.GOALS, R.string.tab_goals, Icons.Default.TrackChanges))
+                if (!showAllAccounts && selected?.isCredit == true) {
+                    add(Triple(HomeTab.INSTALLMENTS, R.string.tab_installments, Icons.Default.CreditCard))
+                }
+            }
             Scaffold(
                 snackbarHost = { SnackbarHost(snackbarHostState) },
-                containerColor = MaterialTheme.colorScheme.background
+                containerColor = MaterialTheme.colorScheme.background,
+                bottomBar = {
+                    NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                        navTabs.forEach { (homeTab, labelRes, icon) ->
+                            NavigationBarItem(
+                                selected = effectiveTab == homeTab,
+                                onClick = {
+                                    fabExpanded = false
+                                    vm.setHomeTab(homeTab)
+                                },
+                                icon = { Icon(icon, contentDescription = stringResource(labelRes)) },
+                                label = { Text(stringResource(labelRes), fontSize = 11.sp, maxLines = 1) }
+                            )
+                        }
+                    }
+                },
+                floatingActionButton = {
+                    Column(
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        AnimatedVisibility(
+                            visible = fabExpanded,
+                            enter = fadeIn(tween(180)) + expandVertically(tween(200)),
+                            exit = fadeOut(tween(150)) + shrinkVertically(tween(160))
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.End,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (accounts.size >= 2) {
+                                    ExtendedFloatingActionButton(
+                                        onClick = { fabExpanded = false; showTransfer = true },
+                                        containerColor = MaterialTheme.colorScheme.surface,
+                                        contentColor = MaterialTheme.colorScheme.onSurface,
+                                        icon = { Icon(Icons.Default.SwapHoriz, contentDescription = null) },
+                                        text = { Text(stringResource(R.string.transfer_title), fontSize = 13.sp) }
+                                    )
+                                }
+                                ExtendedFloatingActionButton(
+                                    onClick = { fabExpanded = false; smsInitialText = ""; showSms = true },
+                                    containerColor = MaterialTheme.colorScheme.surface,
+                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                    icon = { Icon(Icons.Default.Sms, contentDescription = null) },
+                                    text = { Text(stringResource(R.string.add_from_message), fontSize = 13.sp) }
+                                )
+                                ExtendedFloatingActionButton(
+                                    onClick = { fabExpanded = false; editingExpense = null; showAdd = true },
+                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                                    text = { Text(stringResource(R.string.add_movement), fontWeight = FontWeight.Bold, fontSize = 13.sp) }
+                                )
+                            }
+                        }
+                        FloatingActionButton(
+                            onClick = { fabExpanded = !fabExpanded },
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        ) {
+                            Icon(
+                                imageVector = if (fabExpanded) Icons.Default.Close else Icons.Default.Add,
+                                contentDescription = stringResource(R.string.add_movement)
+                            )
+                        }
+                    }
+                }
             ) { padding ->
-                Column(Modifier.fillMaxSize().padding(padding)) {
-                    // ---------- هيدر ثابت: حساب + رصيد/مصروف + إضافة ----------
+                Box(Modifier.fillMaxSize().padding(padding)) {
+                Column(Modifier.fillMaxSize()) {
+                    // ---------- هيدر مضغوط + شريط تبديل سريع بين الحسابات (v3.0.0) ----------
                     Column(
                         Modifier.fillMaxWidth()
                             .background(MaterialTheme.colorScheme.background)
-                            .padding(horizontal = 16.dp)
-                            .padding(top = 12.dp)
+                            .padding(horizontal = 12.dp)
+                            .padding(top = 8.dp, bottom = 4.dp)
                     ) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = { scope.launch { drawerState.open() } }) {
@@ -350,33 +439,13 @@ fun ExpenseTrackerApp(
                                     contentDescription = stringResource(R.string.accounts)
                                 )
                             }
-                            Column(
-                                Modifier.weight(1f)
-                                    .clickable { scope.launch { drawerState.open() } }
-                            ) {
-                                Text(
-                                    selected?.let { accountDisplayName(it) } ?: "WalletWise",
-                                    fontWeight = FontWeight.Bold, fontSize = 19.sp, maxLines = 1
-                                )
-                                Text(
-                                    selected?.let { acc ->
-                                        "•••• ${acc.last4} · " + stringResource(
-                                            if (acc.isCredit) R.string.spent else R.string.remaining
-                                        )
-                                    } ?: localizedDate(today),
-                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
-                                    fontSize = 13.sp, maxLines = 1
-                                )
-                            }
-                            selected?.let { acc ->
-                                val accTotals = totals[acc.id] ?: AccountTotals(0L, 0L)
-                                AnimatedAmount(
-                                    value = if (acc.isCredit) accTotals.out
-                                    else accTotals.remaining(acc.openingBalance),
-                                    fontSize = 21.sp,
-                                    color = accountAccent(acc)
-                                )
-                            }
+                            Text(
+                                "WalletWise",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 20.sp,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.weight(1f).clickable { scope.launch { drawerState.open() } }
+                            )
                             IconButton(onClick = { PrivacyState.hideAmounts = !PrivacyState.hideAmounts }) {
                                 Icon(
                                     imageVector = if (PrivacyState.hideAmounts) Icons.Default.VisibilityOff
@@ -385,7 +454,7 @@ fun ExpenseTrackerApp(
                                         if (PrivacyState.hideAmounts) R.string.privacy_toggle_show
                                         else R.string.privacy_toggle_hide
                                     ),
-                                    tint = if (PrivacyState.hideAmounts) GreenBright
+                                    tint = if (PrivacyState.hideAmounts) MaterialTheme.colorScheme.primary
                                     else MaterialTheme.colorScheme.onBackground
                                 )
                             }
@@ -396,47 +465,52 @@ fun ExpenseTrackerApp(
                                 )
                             }
                         }
-                        Row(
-                            Modifier.fillMaxWidth().padding(top = 8.dp),
+                        // شريط حبوب سريع: الكل + كل الحسابات بلمسة واحدة
+                        LazyRow(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Button(
-                                onClick = { editingExpense = null; showAdd = true },
-                                colors = ButtonDefaults.buttonColors(containerColor = Green),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(Icons.Default.Add, contentDescription = null)
-                                Spacer(Modifier.width(4.dp))
-                                Text(
-                                    stringResource(R.string.add_movement),
-                                    fontWeight = FontWeight.Bold, maxLines = 1
-                                )
-                            }
-                            OutlinedButton(
-                                onClick = { smsInitialText = ""; showSms = true },
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text(
-                                    stringResource(R.string.add_from_message),
-                                    fontWeight = FontWeight.Bold, maxLines = 1
-                                )
-                            }
-                            if (accounts.size >= 2) {
-                                OutlinedButton(
-                                    onClick = { showTransfer = true },
-                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp)
-                                ) {
-                                    Icon(
-                                        Icons.Default.SwapHoriz,
-                                        contentDescription = stringResource(R.string.transfer_button)
+                            item(key = "pill-all") {
+                                FilterChip(
+                                    selected = showAllAccounts,
+                                    onClick = { vm.setShowAllAccounts(true) },
+                                    label = {
+                                        Text(
+                                            stringResource(R.string.all_accounts_pill),
+                                            fontWeight = if (showAllAccounts) FontWeight.Bold else FontWeight.Normal
+                                        )
+                                    },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                                     )
-                                }
+                                )
+                            }
+                            items(accounts, key = { "pill-${it.id}" }) { acc ->
+                                val isSel = !showAllAccounts && acc.id == selectedId
+                                FilterChip(
+                                    selected = isSel,
+                                    onClick = {
+                                        vm.setShowAllAccounts(false)
+                                        if (acc.id != selectedId) vm.selectAccount(acc.id)
+                                    },
+                                    label = {
+                                        Text(
+                                            com.ahmed.expensetracker.data.accountCircleLabel(acc),
+                                            fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal
+                                        )
+                                    },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                    )
+                                )
                             }
                         }
                         if (pendingCount > 0) {
                             OutlinedButton(
                                 onClick = { showPendingInbox = true },
-                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp)
                             ) {
                                 Text(
                                     "⚠️ " + stringResource(
@@ -445,38 +519,6 @@ fun ExpenseTrackerApp(
                                     fontWeight = FontWeight.Bold, maxLines = 1, color = Amber
                                 )
                             }
-                        }
-                    }
-                    // ---------- التبويبات ----------
-                    val tabs = buildList {
-                        add(HomeTab.OVERVIEW to R.string.tab_overview)
-                        add(HomeTab.MOVEMENTS to R.string.tab_movements)
-                        add(HomeTab.BUDGETS_SUBS to R.string.tab_budgets_subs)
-                        if (selected?.isCredit == true) {
-                            add(HomeTab.INSTALLMENTS to R.string.tab_installments)
-                        }
-                    }
-                    TabRow(
-                        selectedTabIndex = tabs.indexOfFirst { it.first == effectiveTab }
-                            .coerceAtLeast(0),
-                        containerColor = MaterialTheme.colorScheme.background,
-                        contentColor = Green
-                    ) {
-                        tabs.forEach { (homeTab, labelRes) ->
-                            Tab(
-                                selected = effectiveTab == homeTab,
-                                onClick = { vm.setHomeTab(homeTab) },
-                                text = {
-                                    Text(
-                                        stringResource(labelRes),
-                                        fontSize = 13.sp,
-                                        fontWeight = if (effectiveTab == homeTab)
-                                            FontWeight.Bold else FontWeight.Normal,
-                                        textAlign = TextAlign.Center,
-                                        maxLines = 2
-                                    )
-                                }
-                            )
                         }
                     }
                     // ---------- محتوى التبويب ----------
@@ -492,47 +534,86 @@ fun ExpenseTrackerApp(
                         } else when (effectiveTab) {
                             HomeTab.OVERVIEW -> LazyColumn(
                                 modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
-                                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 92.dp)
                             ) {
-                                val accTotals = totals[acc.id] ?: AccountTotals(0L, 0L)
-                                item(key = "balance") {
-                                    val statement = creditStatement
-                                    if (acc.isCredit && statement != null) {
-                                        CreditStatementCard(
-                                            acc = acc,
-                                            statement = statement,
-                                            onMarkPaid = {
-                                                vm.markStatementPaid(
-                                                    acc.id, statement.issued.key,
-                                                    statement.issuedAmount
-                                                )
-                                                com.ahmed.expensetracker.work
-                                                    .StatementReminder.schedule(context)
-                                            },
-                                            onUndoPaid = {
-                                                vm.unmarkStatementPaid(acc.id, statement.issued.key)
-                                                com.ahmed.expensetracker.work
-                                                    .StatementReminder.schedule(context)
+                                if (showAllAccounts) {
+                                    item(key = "networth") {
+                                        NetWorthHeroCard(
+                                            summary = netWorth,
+                                            accounts = accounts,
+                                            totals = totals,
+                                            onSelectAccount = { picked ->
+                                                vm.setShowAllAccounts(false)
+                                                vm.selectAccount(picked.id)
                                             }
                                         )
-                                    } else {
-                                        BalanceStrip(acc, accTotals, onEditBalance = { showBalance = true })
                                     }
+                                    forecast?.let { f ->
+                                        item(key = "forecast-all") { InstallmentForecastCard(f) }
+                                    }
+                                    item(key = "goals-preview") {
+                                        GoalsAndDebtsSection(
+                                            goals = savingsGoals,
+                                            debts = debts,
+                                            selectedAccount = acc,
+                                            onAddGoal = { n, t, s, i -> vm.addSavingsGoal(n, t, s, i) },
+                                            onContributeGoal = { id, d -> vm.contributeToGoal(id, d) },
+                                            onDeleteGoal = { vm.deleteSavingsGoal(it) },
+                                            onAddDebt = { p, a, k, n -> vm.addDebt(p, a, k, n) },
+                                            onSettleDebt = { d, a -> vm.settleDebt(d, a) },
+                                            onDeleteDebt = { vm.deleteDebt(it) }
+                                        )
+                                    }
+                                } else {
+                                    val accTotals = totals[acc.id] ?: AccountTotals(0L, 0L)
+                                    item(key = "hero-card") {
+                                        HeroAccountCard(
+                                            acc = acc,
+                                            totals = accTotals,
+                                            monthIn = overview?.monthIn ?: 0L,
+                                            monthOut = overview?.monthOut ?: 0L,
+                                            onEditBalance = { showBalance = true }
+                                        )
+                                    }
+                                    val statement = creditStatement
+                                    if (acc.isCredit && statement != null) {
+                                        item(key = "credit-statement") {
+                                            CreditStatementCard(
+                                                acc = acc,
+                                                statement = statement,
+                                                onMarkPaid = {
+                                                    vm.markStatementPaid(
+                                                        acc.id, statement.issued.key,
+                                                        statement.issuedAmount
+                                                    )
+                                                    com.ahmed.expensetracker.work
+                                                        .StatementReminder.schedule(context)
+                                                },
+                                                onUndoPaid = {
+                                                    vm.unmarkStatementPaid(acc.id, statement.issued.key)
+                                                    com.ahmed.expensetracker.work
+                                                        .StatementReminder.schedule(context)
+                                                }
+                                            )
+                                        }
+                                    }
+                                    item(key = "overview") {
+                                        OverviewSection(
+                                            data = overview,
+                                            onCategoryClick = { cat -> vm.openCategoryMovements(cat) }
+                                        )
+                                    }
+                                    forecast?.let { f ->
+                                        item(key = "forecast") { InstallmentForecastCard(f) }
+                                    }
+                                    item(key = "upcoming") {
+                                        UpcomingCommitmentsCard(subscriptions, forecast)
+                                    }
+                                    item(key = "reminders") { ReminderToggle() }
+                                    item(key = "compare") { CompareSection(vm) }
                                 }
-                                item(key = "overview") { OverviewSection(overview) }
-                                forecast?.let { f ->
-                                    item(key = "forecast") { InstallmentForecastCard(f) }
-                                }
-                                item(key = "upcoming") {
-                                    UpcomingCommitmentsCard(subscriptions, forecast)
-                                }
-                                item(key = "reminders") { ReminderToggle() }
-                                item(key = "compare") { CompareSection(vm) }
                             }
                             HomeTab.MOVEMENTS -> Column(Modifier.fillMaxSize()) {
-                                // البحث والفلاتر أكورديون مقفول افتراضيًا عشان الحركات
-                                // تاخد الشاشة؛ بيقفل تلقائيًا أول ما تسحب لتحت،
-                                // وبيفتح يدويًا بس من الهيدر (مفيش فتح تلقائي عند الطلوع)
                                 val movementsListState = rememberLazyListState()
                                 LaunchedEffect(movementsListState) {
                                     var prevIndex = 0
@@ -564,7 +645,7 @@ fun ExpenseTrackerApp(
                                     state = movementsListState,
                                     modifier = Modifier.weight(1f).fillMaxWidth()
                                         .padding(horizontal = 16.dp),
-                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 92.dp)
                                 ) {
                                     if (filtered.rows.isEmpty()) {
                                         item(key = "movements-empty") {
@@ -624,7 +705,7 @@ fun ExpenseTrackerApp(
                             }
                             HomeTab.BUDGETS_SUBS -> LazyColumn(
                                 modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
-                                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 92.dp)
                             ) {
                                 item(key = "budgets") {
                                     BudgetsSection(vm, budgets, categorySpend, usedCats)
@@ -633,9 +714,38 @@ fun ExpenseTrackerApp(
                                     SubscriptionsSection(vm, subscriptions, suggestions)
                                 }
                             }
+                            HomeTab.GOALS -> LazyColumn(
+                                modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 92.dp)
+                            ) {
+                                item(key = "goals-networth") {
+                                    NetWorthHeroCard(
+                                        summary = netWorth,
+                                        accounts = accounts,
+                                        totals = totals,
+                                        onSelectAccount = { picked ->
+                                            vm.setShowAllAccounts(false)
+                                            vm.selectAccount(picked.id)
+                                        }
+                                    )
+                                }
+                                item(key = "goals-debts") {
+                                    GoalsAndDebtsSection(
+                                        goals = savingsGoals,
+                                        debts = debts,
+                                        selectedAccount = acc,
+                                        onAddGoal = { n, t, s, i -> vm.addSavingsGoal(n, t, s, i) },
+                                        onContributeGoal = { id, d -> vm.contributeToGoal(id, d) },
+                                        onDeleteGoal = { vm.deleteSavingsGoal(it) },
+                                        onAddDebt = { p, a, k, n -> vm.addDebt(p, a, k, n) },
+                                        onSettleDebt = { d, a -> vm.settleDebt(d, a) },
+                                        onDeleteDebt = { vm.deleteDebt(it) }
+                                    )
+                                }
+                            }
                             HomeTab.INSTALLMENTS -> LazyColumn(
                                 modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
-                                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 92.dp)
                             ) {
                                 item(key = "installments") {
                                     InstallmentsSection(installments, vm, seenKeys, acc)
@@ -643,6 +753,17 @@ fun ExpenseTrackerApp(
                             }
                         }
                     }
+                }
+                if (fabExpanded) {
+                    Box(
+                        Modifier.fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.35f))
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) { fabExpanded = false }
+                    )
+                }
                 }
             }
             if (showAdd || editingExpense != null) {

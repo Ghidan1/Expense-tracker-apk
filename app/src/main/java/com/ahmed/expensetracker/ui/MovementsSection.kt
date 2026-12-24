@@ -151,6 +151,7 @@ fun MovementsHeader(
     if (query.isNotBlank()) summaryParts += "\u00AB$query\u00BB"
     if (dirFilter == "out") summaryParts += stringResource(R.string.filter_expenses)
     if (dirFilter == "in") summaryParts += stringResource(R.string.filter_income)
+    if (dirFilter == "transfer") summaryParts += stringResource(R.string.filter_transfers)
     when (period) {
         "today" -> summaryParts += stringResource(R.string.today)
         "week" -> summaryParts += stringResource(R.string.this_week)
@@ -216,6 +217,7 @@ fun MovementsHeader(
             Chip(stringResource(R.string.filter_all), dirFilter == "all") { vm.setDirFilter("all") }
             Chip(stringResource(R.string.filter_expenses), dirFilter == "out") { vm.setDirFilter("out") }
             Chip(stringResource(R.string.filter_income), dirFilter == "in") { vm.setDirFilter("in") }
+            Chip(stringResource(R.string.filter_transfers), dirFilter == "transfer") { vm.setDirFilter("transfer") }
         }
         FlowRow {
             Chip(stringResource(R.string.filter_all), period == "all") { vm.setPeriodFilter("all") }
@@ -235,13 +237,13 @@ fun MovementsHeader(
         }
     }
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-        Button(onClick = onSms, colors = ButtonDefaults.buttonColors(containerColor = Green)) { Text(stringResource(R.string.add_from_message)) }
+        Button(onClick = onSms, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)) { Text(stringResource(R.string.add_from_message)) }
         OutlinedButton(onClick = onExportImport) { Text(stringResource(R.string.export_import)) }
     }
     Text(stringResource(R.string.movements_totals, egp(totalOut), egp(totalIn)), fontWeight = FontWeight.Bold)
 }
 
-/** صف حركة: سحب للحذف مع تراجع (Snackbar في الشاشة الرئيسية)، ودوس للتعديل. */
+/** صف حركة: أيقونة تصنيف ملونة + سحب للحذف مع تراجع + دوس للتعديل. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MovementRowCard(
@@ -276,6 +278,7 @@ fun MovementRowCard(
         }
     ) {
         val (pressMod, pressSource) = rememberPressScale()
+        val visual = categoryVisual(e.category)
         Card(
             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
                 .enterOnce(seenKeys, "row:${e.id}")
@@ -285,19 +288,52 @@ fun MovementRowCard(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
         ) {
-            Row(Modifier.padding(16.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(if (e.note.isBlank()) displayCategory(e.category) else displayNote(e.note), fontWeight = FontWeight.Bold)
-                    Text("${displayCategory(e.category)}${if (e.time.isNotBlank()) " · ${e.time}" else ""}${if (e.reference.isNotBlank()) " · " + stringResource(R.string.reference, e.reference) else ""}",
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f), fontSize = 13.sp)
+            Row(
+                Modifier.padding(horizontal = 14.dp, vertical = 12.dp).fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier.size(42.dp)
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(visual.color.copy(alpha = 0.18f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        visual.icon,
+                        contentDescription = null,
+                        tint = visual.color,
+                        modifier = Modifier.size(22.dp)
+                    )
                 }
-                Text(
-                    (if (e.direction == "out") "− " else "+ ") + egp(e.amount),
-                    color = if (e.direction == "out") Red else Green, fontWeight = FontWeight.Bold
-                )
-                Column {
-                    IconButton(onClick = { onEdit(e) }) { Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.edit)) }
-                    IconButton(onClick = { onDelete(e) }) { Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete)) }
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        if (e.note.isBlank()) displayCategory(e.category) else displayNote(e.note),
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                    Text(
+                        "${displayCategory(e.category)}${if (e.time.isNotBlank()) " · ${e.time}" else ""}${if (e.reference.isNotBlank()) " · " + stringResource(R.string.reference, e.reference) else ""}",
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
+                        fontSize = 12.sp,
+                        maxLines = 1
+                    )
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        (if (e.direction == "out") "− " else "+ ") + egp(e.amount),
+                        color = if (e.direction == "out") Red else MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp
+                    )
+                    Row {
+                        IconButton(onClick = { onEdit(e) }, modifier = Modifier.size(30.dp)) {
+                            Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.edit), modifier = Modifier.size(16.dp))
+                        }
+                        IconButton(onClick = { onDelete(e) }, modifier = Modifier.size(30.dp)) {
+                            Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete), modifier = Modifier.size(16.dp))
+                        }
+                    }
                 }
             }
         }

@@ -393,4 +393,35 @@
     <string name="linked_digits_title">Linked card/account digits</string>
     <string name="linked_digits_empty">No permanently linked digits yet.</string>
     <string name="widget_add_short">Add</string>
+    <!-- v3.0.0: Bottom Nav, All Accounts Net Worth, Donut Chart, Goals & Debts -->
+    <string name="tab_goals">Goals</string>
+    <string name="all_accounts_pill">All</string>
+    <string name="net_worth_title">All accounts (Net balance)</string>
+    <string name="debit_and_wallets">Accounts &amp; Wallets</string>
+    <string name="credit_dues">Credit card spent</string>
+    <string name="month_breakdown_title">Monthly spending breakdown</string>
+    <string name="total_spent_label">Total spent</string>
+    <string name="tap_category_hint">Tap a category to view its movements</string>
+    <string name="filter_transfers">Transfers</string>
+    <string name="savings_goals_title">Savings Goals</string>
+    <string name="add_goal_button">New goal</string>
+    <string name="goals_empty">No savings goals yet — set a target and track your progress.</string>
+    <string name="goal_name_label">Goal name (e.g. Emergency fund)</string>
+    <string name="goal_target_label">Target amount (EGP)</string>
+    <string name="goal_saved_initial_label">Saved so far (optional)</string>
+    <string name="goal_add_payment">+ Add payment</string>
+    <string name="goal_contribute_title">Add to %1$s</string>
+    <string name="goal_remaining_line">Remaining: %1$s</string>
+    <string name="goal_completed_badge">Completed ✓</string>
+    <string name="debts_title">Debts &amp; IOUs</string>
+    <string name="add_debt_button">Add entry</string>
+    <string name="debts_empty">No active debts or IOUs.</string>
+    <string name="debt_lent_label">Owed to me</string>
+    <string name="debt_borrowed_label">I owe</string>
+    <string name="debt_person_label">Person name</string>
+    <string name="debt_lent_row">Owed by %1$s</string>
+    <string name="debt_borrowed_row">Owed to %1$s</string>
+    <string name="debt_settle_button">Settled ✓</string>
+    <string name="debt_settled_badge">Settled</string>
+    <string name="debt_record_in_account">Also record in %1$s</string>
 </resources>

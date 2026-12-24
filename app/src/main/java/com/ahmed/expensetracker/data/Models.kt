@@ -267,3 +267,35 @@ data class ExpenseDraft(
     val newAccountLast4: String?,
     val expense: Expense
 )
+
+/** هدف ادخار (v3.0.0) — المبالغ بالقروش الصحيحة. */
+@Entity(tableName = "savings_goals")
+data class SavingsGoal(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val targetAmount: Long,     // قروش
+    val savedAmount: Long = 0L, // قروش
+    val targetDate: String = "", // yyyy-MM-dd اختياري
+    val icon: String = "🎯",
+    val createdAt: Long = 0L
+) {
+    val progress: Float
+        get() = if (targetAmount <= 0L) 0f else (savedAmount.toFloat() / targetAmount.toFloat()).coerceIn(0f, 1f)
+    val remainingAmount: Long get() = (targetAmount - savedAmount).coerceAtLeast(0L)
+    val isCompleted: Boolean get() = targetAmount > 0L && savedAmount >= targetAmount
+}
+
+/** متابعة "ليّا وعليّا" — سلف وديون وجمعيات (v3.0.0). kind = "lent" (ليّا) أو "borrowed" (عليّا). */
+@Entity(tableName = "debts")
+data class DebtItem(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val personName: String,
+    val amount: Long,            // قروش
+    val kind: String,            // "lent" (ليّا) أو "borrowed" (عليّا)
+    val note: String = "",
+    val dueDate: String = "",    // yyyy-MM-dd اختياري
+    val settled: Boolean = false,
+    val createdAt: Long = 0L
+) {
+    val isLent: Boolean get() = kind == "lent"
+}

@@ -36,11 +36,26 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.CallReceived
+import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.LocalHospital
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.Replay
+import androidx.compose.material.icons.filled.Restaurant
+import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.ShoppingBag
+import androidx.compose.material.icons.filled.Subscriptions
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.Work
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -226,3 +241,27 @@ fun parseDate(s: String): LocalDate = runCatching { LocalDate.parse(s) }.getOrEl
 // learned merchant rules and JSON files match on the stored value.
 val expenseCategories = listOf("أكل وشرب", "مواصلات", "فواتير", "تسوق", "ترفيه", "صحة", "تعليم", "شغل", "أخرى")
 val incomeCategories = listOf("مرتب", "تحويل وارد", "سداد كارت", "استرداد", "أخرى")
+
+/** أيقونة ولون مميز لكل تصنيف في الحركات والرسم الدائري (v3.0.0). */
+data class CategoryVisual(
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val color: Color
+)
+
+fun categoryVisual(storedCategory: String): CategoryVisual = when (storedCategory) {
+    "أكل وشرب" -> CategoryVisual(androidx.compose.material.icons.Icons.Default.Restaurant, Color(0xFFFF8A3D))
+    "مواصلات" -> CategoryVisual(androidx.compose.material.icons.Icons.Default.DirectionsCar, Color(0xFF3FA9F5))
+    "فواتير" -> CategoryVisual(androidx.compose.material.icons.Icons.Default.Bolt, Color(0xFFF0A63C))
+    "تسوق" -> CategoryVisual(androidx.compose.material.icons.Icons.Default.ShoppingBag, Color(0xFFFF6B6B))
+    "ترفيه" -> CategoryVisual(androidx.compose.material.icons.Icons.Default.Movie, Color(0xFFA67BFF))
+    "صحة" -> CategoryVisual(androidx.compose.material.icons.Icons.Default.LocalHospital, Color(0xFF26C6DA))
+    "تعليم" -> CategoryVisual(androidx.compose.material.icons.Icons.Default.School, Color(0xFF5C7CFA))
+    "شغل" -> CategoryVisual(androidx.compose.material.icons.Icons.Default.Work, Color(0xFF78909C))
+    "اشتراكات" -> CategoryVisual(androidx.compose.material.icons.Icons.Default.Subscriptions, Color(0xFFEC407A))
+    "مرتب" -> CategoryVisual(androidx.compose.material.icons.Icons.Default.AccountBalanceWallet, Color(0xFF3ECF9B))
+    "تحويل وارد" -> CategoryVisual(androidx.compose.material.icons.Icons.Default.CallReceived, Color(0xFF3ECF9B))
+    "تحويل داخلي" -> CategoryVisual(androidx.compose.material.icons.Icons.Default.SwapHoriz, Color(0xFF3ECF9B))
+    "سداد كارت" -> CategoryVisual(androidx.compose.material.icons.Icons.Default.CreditCard, Color(0xFF29B6F6))
+    "استرداد" -> CategoryVisual(androidx.compose.material.icons.Icons.Default.Replay, Color(0xFF66BB6A))
+    else -> CategoryVisual(androidx.compose.material.icons.Icons.Default.Category, Color(0xFF8FA89B))
+}

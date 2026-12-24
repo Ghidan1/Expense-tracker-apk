@@ -414,4 +414,35 @@
     <string name="linked_digits_title">الأرقام المربوطة بالحسابات</string>
     <string name="linked_digits_empty">مفيش أرقام مربوطة بشكل دائم لسه.</string>
     <string name="widget_add_short">إضافة</string>
+    <!-- v3.0.0: الشريط السفلي، صافي كل الحسابات، الرسم الدائري، الأهداف، ليّا وعليّا -->
+    <string name="tab_goals">الأهداف</string>
+    <string name="all_accounts_pill">الكل</string>
+    <string name="net_worth_title">إجمالي كل الحسابات (صافي الرصيد)</string>
+    <string name="debit_and_wallets">الحسابات والمحافظ</string>
+    <string name="credit_dues">صرف الكريديت</string>
+    <string name="month_breakdown_title">توزيع مصاريف الشهر</string>
+    <string name="total_spent_label">إجمالي الصرف</string>
+    <string name="tap_category_hint">دوس على أي تصنيف لعرض حركاته</string>
+    <string name="filter_transfers">تحويلات</string>
+    <string name="savings_goals_title">أهداف الادخار</string>
+    <string name="add_goal_button">هدف جديد</string>
+    <string name="goals_empty">مفيش أهداف ادخار لسه — حدّد هدف وتابع تقدمك خطوة بخطوة.</string>
+    <string name="goal_name_label">اسم الهدف (مثلًا: صندوق الطوارئ)</string>
+    <string name="goal_target_label">المبلغ المستهدف (ج.م)</string>
+    <string name="goal_saved_initial_label">المدّخر حاليًا (اختياري)</string>
+    <string name="goal_add_payment">+ إضافة دفعة</string>
+    <string name="goal_contribute_title">إضافة دفعة لـ %1$s</string>
+    <string name="goal_remaining_line">المتبقي: %1$s</string>
+    <string name="goal_completed_badge">اكتمل ✓</string>
+    <string name="debts_title">ليّا وعليّا</string>
+    <string name="add_debt_button">إضافة</string>
+    <string name="debts_empty">مفيش ديون أو سلف مفتوحة حاليًا.</string>
+    <string name="debt_lent_label">ليّا عند الناس</string>
+    <string name="debt_borrowed_label">عليّا للناس</string>
+    <string name="debt_person_label">اسم الشخص</string>
+    <string name="debt_lent_row">ليّا عند %1$s</string>
+    <string name="debt_borrowed_row">عليّا لـ %1$s</string>
+    <string name="debt_settle_button">اتسدد ✓</string>
+    <string name="debt_settled_badge">اتسدد</string>
+    <string name="debt_record_in_account">سجّلها كمان في %1$s</string>
 </resources>

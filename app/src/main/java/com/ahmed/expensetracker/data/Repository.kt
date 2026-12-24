@@ -799,6 +799,21 @@ class Repository(private val dao: ExpenseDao) {
                 put("merchantKey", r.merchantKey); put("category", r.category)
             })
         })
+        root.put("savingsGoals", JSONArray().apply {
+            for (g in dao.allSavingsGoals()) put(JSONObject().apply {
+                put("name", g.name); put("targetAmount", g.targetAmount)
+                put("savedAmount", g.savedAmount); put("targetDate", g.targetDate)
+                put("icon", g.icon); put("createdAt", g.createdAt)
+            })
+        })
+        root.put("debts", JSONArray().apply {
+            for (d in dao.allDebts()) put(JSONObject().apply {
+                put("personName", d.personName); put("amount", d.amount)
+                put("kind", d.kind); put("note", d.note)
+                put("dueDate", d.dueDate); put("settled", d.settled)
+                put("createdAt", d.createdAt)
+            })
+        })
         root.toString(2)
     }
 
@@ -813,10 +828,22 @@ class Repository(private val dao: ExpenseDao) {
         dao.replaceAllData(
             data.accounts, data.expenses, data.budgets,
             data.subscriptions, data.installments, data.merchantRules,
-            data.linkedDigits, data.pending, data.statementPayments
+            data.linkedDigits, data.pending, data.statementPayments,
+            data.savingsGoals, data.debts
         )
         true
     }
+
+    // ---------- أهداف الادخار + ليّا وعليّا (v3.0.0) ----------
+    fun savingsGoals() = dao.savingsGoalsFlow()
+    suspend fun addSavingsGoal(goal: SavingsGoal) = dao.insertSavingsGoal(goal)
+    suspend fun addGoalContribution(id: Long, delta: Long) = dao.addGoalContribution(id, delta)
+    suspend fun deleteSavingsGoal(goal: SavingsGoal) = dao.deleteSavingsGoal(goal)
+
+    fun debts() = dao.debtsFlow()
+    suspend fun addDebt(debt: DebtItem) = dao.insertDebt(debt)
+    suspend fun setDebtSettled(id: Long, settled: Boolean) = dao.setDebtSettled(id, settled)
+    suspend fun deleteDebt(debt: DebtItem) = dao.deleteDebt(debt)
 
     /** تحويل داخلي بين حسابين — يخصم من المصدر ويضيف للوجهة من غير احتسابه كمصروف مكرر. */
     suspend fun transferBetweenAccounts(
@@ -907,7 +934,9 @@ data class ImportData(
     val merchantRules: List<MerchantRule>,
     val linkedDigits: List<LinkedDigit> = emptyList(),
     val pending: List<PendingTransaction> = emptyList(),
-    val statementPayments: List<StatementPayment> = emptyList()
+    val statementPayments: List<StatementPayment> = emptyList(),
+    val savingsGoals: List<SavingsGoal> = emptyList(),
+    val debts: List<DebtItem> = emptyList()
 )
 
 /**
@@ -1089,6 +1118,43 @@ fun parseImportJson(json: String): ImportData? {
                 )
             }
         }
+        val savingsGoals = mutableListOf<SavingsGoal>()
+        root.optJSONArray("savingsGoals")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val name = o.optString("name", "").trim()
+                val target = money(o, "targetAmount")
+                if (name.isNotBlank() && target > 0L) {
+                    savingsGoals += SavingsGoal(
+                        name = name,
+                        targetAmount = target,
+                        savedAmount = money(o, "savedAmount").coerceAtLeast(0L),
+                        targetDate = o.optString("targetDate", ""),
+                        icon = o.optString("icon", "🎯").ifBlank { "🎯" },
+                        createdAt = o.optLong("createdAt", System.currentTimeMillis())
+                    )
+                }
+            }
+        }
+        val debts = mutableListOf<DebtItem>()
+        root.optJSONArray("debts")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val person = o.optString("personName", "").trim()
+                val amount = money(o, "amount")
+                if (person.isNotBlank() && amount > 0L) {
+                    debts += DebtItem(
+                        personName = person,
+                        amount = amount,
+                        kind = if (o.optString("kind") == "borrowed") "borrowed" else "lent",
+                        note = o.optString("note", ""),
+                        dueDate = o.optString("dueDate", ""),
+                        settled = o.optBoolean("settled", false),
+                        createdAt = o.optLong("createdAt", System.currentTimeMillis())
+                    )
+                }
+            }
+        }
         // ملف من غير أي حساب ولا بيانات = ملف غير صالح؛ منمسش البيانات الحالية.
         if (accountsById.isEmpty()) return null
         ImportData(
@@ -1097,7 +1163,9 @@ fun parseImportJson(json: String): ImportData? {
             installments = installments, merchantRules = rules,
             linkedDigits = linkedDigits.filter { it.accountId in accountsById },
             pending = pending,
-            statementPayments = statementPayments.filter { it.accountId in accountsById }
+            statementPayments = statementPayments.filter { it.accountId in accountsById },
+            savingsGoals = savingsGoals,
+            debts = debts
         )
     } catch (_: Exception) {
         null

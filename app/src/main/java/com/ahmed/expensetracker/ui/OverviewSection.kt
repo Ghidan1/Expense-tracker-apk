@@ -127,8 +127,115 @@ import android.os.Build
 import androidx.core.content.ContextCompat
 import kotlin.math.roundToLong
 
+/** كارت الرصيد الرئيسي بتدرّج لون السمة المختارة مع ملخص الدخل/الصرف (v3.0.0). */
 @Composable
-fun OverviewSection(data: OverviewData?) {
+fun HeroAccountCard(
+    acc: Account,
+    totals: AccountTotals,
+    monthIn: Long,
+    monthOut: Long,
+    onEditBalance: () -> Unit
+) {
+    val primary = MaterialTheme.colorScheme.primary
+    val container = MaterialTheme.colorScheme.primaryContainer
+    val gradient = androidx.compose.ui.graphics.Brush.linearGradient(
+        colors = listOf(container, primary.copy(alpha = 0.28f))
+    )
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Box(Modifier.fillMaxWidth().background(gradient).padding(18.dp)) {
+            Column(Modifier.fillMaxWidth()) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            accountDisplayName(acc),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 17.sp,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Text(
+                            "•••• ${acc.last4} · " + stringResource(
+                                if (acc.isCredit) R.string.spent else R.string.remaining
+                            ),
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f)
+                        )
+                    }
+                    if (!acc.isCredit) {
+                        TextButton(onClick = onEditBalance) {
+                            Text(
+                                stringResource(R.string.edit_balance),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                AnimatedAmount(
+                    value = if (acc.isCredit) totals.out else totals.remaining(acc.openingBalance),
+                    fontSize = 30.sp,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+                Spacer(Modifier.height(12.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(
+                        Modifier.weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.65f))
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Column {
+                            Text(
+                                stringResource(R.string.income_this_month),
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                            )
+                            Text(
+                                "+ ${egp(monthIn)}",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp,
+                                color = primary
+                            )
+                        }
+                    }
+                    Box(
+                        Modifier.weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.65f))
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Column {
+                            Text(
+                                stringResource(R.string.total_spent_label),
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                            )
+                            Text(
+                                "− ${egp(monthOut)}",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp,
+                                color = Red
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun OverviewSection(data: OverviewData?, onCategoryClick: (String) -> Unit = {}) {
     val today = LocalDate.now()
     SectionTitle(stringResource(R.string.tab_overview))
     if (data == null) {
@@ -137,7 +244,7 @@ fun OverviewSection(data: OverviewData?) {
     }
     AppCard {
         Text(stringResource(R.string.total_spent_month, localizedMonthName(YearMonth.now())), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
-        AnimatedAmount(data.monthOut, 30.sp, color = Green)
+        AnimatedAmount(data.monthOut, 30.sp, color = MaterialTheme.colorScheme.primary)
         Text(pluralStringResource(R.plurals.movements_month_avg, data.count, data.count, egp(data.avg)))
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -162,21 +269,81 @@ fun OverviewSection(data: OverviewData?) {
     }
     // أكتر حاجة بتصرف عليها
     AppCard {
-        Text(stringResource(R.string.top_spending), fontWeight = FontWeight.Bold)
-        if (data.ranked.isEmpty()) {
+        Text(stringResource(R.string.month_breakdown_title), fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        if (data.ranked.isEmpty() || data.monthOut <= 0L) {
+            Spacer(Modifier.height(4.dp))
             Text(stringResource(R.string.no_expenses_this_month), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
         } else {
-            data.ranked.forEach { (cat, amt, pct) ->
-                Column(Modifier.padding(vertical = 4.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(displayCategory(cat)); Text("${egp(amt)} · $pct%")
+            Spacer(Modifier.height(12.dp))
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Box(modifier = Modifier.size(136.dp), contentAlignment = Alignment.Center) {
+                    val slices = data.ranked.take(6)
+                    val totalSlices = slices.sumOf { it.amount }.coerceAtLeast(1L)
+                    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                        val strokeWidth = 22.dp.toPx()
+                        var startAngle = -90f
+                        slices.forEach { item ->
+                            val sweep = (item.amount.toFloat() / totalSlices.toFloat()) * 360f
+                            val visual = categoryVisual(item.category)
+                            drawArc(
+                                color = visual.color,
+                                startAngle = startAngle,
+                                sweepAngle = (sweep - 2f).coerceAtLeast(2f),
+                                useCenter = false,
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(
+                                    width = strokeWidth,
+                                    cap = androidx.compose.ui.graphics.StrokeCap.Butt
+                                )
+                            )
+                            startAngle += sweep
+                        }
                     }
-                    AnimatedProgress(
-                        target = if (data.monthOut > 0) amt.toFloat() / data.monthOut.toFloat() else 0f,
-                        modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp))
-                    )
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(egp(data.monthOut), fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
+                        Text(
+                            stringResource(R.string.total_spent_label),
+                            fontSize = 10.sp,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+                        )
+                    }
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    data.ranked.take(5).forEach { (cat, amt, pct) ->
+                        val visual = categoryVisual(cat)
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { onCategoryClick(cat) }
+                                .padding(vertical = 3.dp, horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                Modifier.size(28.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(visual.color.copy(alpha = 0.18f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(visual.icon, contentDescription = null, tint = visual.color, modifier = Modifier.size(16.dp))
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(displayCategory(cat), fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
+                                Text("${egp(amt)} · $pct%", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
+                            }
+                        }
+                    }
                 }
             }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                stringResource(R.string.tap_category_hint),
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+            )
         }
     }
 }
@@ -192,7 +359,7 @@ fun ChartBar(bar: DayBar, isToday: Boolean) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
         Box(
             Modifier.size(22.dp, h.dp).clip(RoundedCornerShape(6.dp))
-                .background(if (isToday) Amber else Green)
+                .background(if (isToday) Amber else MaterialTheme.colorScheme.primary)
         )
         Text(weekdayShort(bar.date), fontSize = 10.sp)
         Text("${bar.date.dayOfMonth}", fontSize = 10.sp, fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal)

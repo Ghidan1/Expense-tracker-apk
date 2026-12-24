@@ -41,8 +41,16 @@ import java.time.YearMonth
 import java.time.temporal.ChronoUnit
 import java.time.temporal.WeekFields
 
-/** Top tabs (v2.3.0). INSTALLMENTS is only shown for credit accounts. */
-enum class HomeTab { OVERVIEW, MOVEMENTS, BUDGETS_SUBS, INSTALLMENTS }
+/** Navigation tabs (v3.0.0). INSTALLMENTS is only shown for credit accounts. */
+enum class HomeTab { OVERVIEW, MOVEMENTS, BUDGETS_SUBS, GOALS, INSTALLMENTS }
+
+/** صافي رصيد كل الحسابات (الكل) — قروش. */
+data class NetWorthSummary(
+    val totalDebitWallet: Long,
+    val totalCreditSpent: Long
+) {
+    val netBalance: Long get() = totalDebitWallet - totalCreditSpent
+}
 
 /** إجماليات حساب واحد (قروش) — من SQL مباشرة. */
 data class AccountTotals(val out: Long, val inn: Long) {
@@ -121,7 +129,10 @@ fun computeFilteredMovements(
             !com.ahmed.expensetracker.displayCategory(e.category).contains(query, ignoreCase = true) &&
             !com.ahmed.expensetracker.displayNote(e.note).contains(query, ignoreCase = true)
         ) continue
-        if (dirFilter != "all" && e.direction != dirFilter) continue
+        when (dirFilter) {
+            "transfer" -> if (e.category != com.ahmed.expensetracker.data.INTERNAL_TRANSFER_CATEGORY) continue
+            "out", "in" -> if (e.direction != dirFilter) continue
+        }
         if (catFilter.isNotEmpty() && e.category != catFilter) continue // "" = all categories
         val d = runCatching { LocalDate.parse(e.date) }.getOrNull() ?: continue
         val inPeriod = when (period) {
@@ -719,6 +730,111 @@ class ExpenseTrackerViewModel(private val repo: Repository) : ViewModel() {
             val csv = repo.exportCsv(accountId)
             withContext(Dispatchers.Main) { onDone(csv) }
         }
+    }
+
+    // ---------- وضع "الكل" (صافي الرصيد) + أهداف الادخار + ليّا وعليّا (v3.0.0) ----------
+    private val _showAllAccounts = MutableStateFlow(false)
+    val showAllAccounts: StateFlow<Boolean> = _showAllAccounts
+
+    fun setShowAllAccounts(showAll: Boolean) {
+        _showAllAccounts.value = showAll
+        if (showAll && _homeTab.value == HomeTab.INSTALLMENTS) {
+            _homeTab.value = HomeTab.OVERVIEW
+        }
+    }
+
+    /** يفتح شاشة الحركات مفلترة بتصنيف معين (عند الضغط على شريحة في الـ Donut Chart). */
+    fun openCategoryMovements(category: String) {
+        clearFilters()
+        _catFilter.value = category
+        _showAllAccounts.value = false
+        _homeTab.value = HomeTab.MOVEMENTS
+    }
+
+    val netWorthSummary: StateFlow<NetWorthSummary> = combine(accounts, accountTotals) { accs, tots ->
+        var debitWallet = 0L
+        var creditSpent = 0L
+        for (a in accs) {
+            val t = tots[a.id] ?: AccountTotals(0L, 0L)
+            if (a.isCredit) {
+                creditSpent += t.out
+            } else {
+                debitWallet += t.remaining(a.openingBalance)
+            }
+        }
+        NetWorthSummary(totalDebitWallet = debitWallet, totalCreditSpent = creditSpent)
+    }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), NetWorthSummary(0L, 0L))
+
+    val savingsGoals: StateFlow<List<com.ahmed.expensetracker.data.SavingsGoal>> = repo.savingsGoals()
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val debts: StateFlow<List<com.ahmed.expensetracker.data.DebtItem>> = repo.debts()
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun addSavingsGoal(name: String, targetAmount: Long, savedInitial: Long, icon: String = "🎯") {
+        if (name.isBlank() || targetAmount <= 0L) return
+        viewModelScope.launch {
+            repo.addSavingsGoal(
+                com.ahmed.expensetracker.data.SavingsGoal(
+                    name = name.trim(),
+                    targetAmount = targetAmount,
+                    savedAmount = savedInitial.coerceAtLeast(0L),
+                    icon = icon,
+                    createdAt = System.currentTimeMillis()
+                )
+            )
+        }
+    }
+
+    fun contributeToGoal(goalId: Long, delta: Long) {
+        if (delta == 0L) return
+        viewModelScope.launch { repo.addGoalContribution(goalId, delta) }
+    }
+
+    fun deleteSavingsGoal(goal: com.ahmed.expensetracker.data.SavingsGoal) {
+        viewModelScope.launch { repo.deleteSavingsGoal(goal) }
+    }
+
+    fun addDebt(personName: String, amount: Long, kind: String, note: String = "") {
+        if (personName.isBlank() || amount <= 0L) return
+        viewModelScope.launch {
+            repo.addDebt(
+                com.ahmed.expensetracker.data.DebtItem(
+                    personName = personName.trim(),
+                    amount = amount,
+                    kind = if (kind == "borrowed") "borrowed" else "lent",
+                    note = note.trim(),
+                    createdAt = System.currentTimeMillis()
+                )
+            )
+        }
+    }
+
+    fun settleDebt(debt: com.ahmed.expensetracker.data.DebtItem, recordAccount: Account? = null) {
+        viewModelScope.launch {
+            repo.setDebtSettled(debt.id, true)
+            if (recordAccount != null) {
+                repo.addExpense(
+                    Expense(
+                        accountId = recordAccount.id,
+                        amount = debt.amount,
+                        direction = if (debt.isLent) "in" else "out",
+                        category = if (debt.isLent) "تحويل وارد" else "أخرى",
+                        note = if (debt.isLent) "استرداد سلفة من ${debt.personName}"
+                        else "سداد دين لـ ${debt.personName}",
+                        date = today()
+                    )
+                )
+            }
+        }
+    }
+
+    fun deleteDebt(debt: com.ahmed.expensetracker.data.DebtItem) {
+        viewModelScope.launch { repo.deleteDebt(debt) }
     }
 
     companion object {
